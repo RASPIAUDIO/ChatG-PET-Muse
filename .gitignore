@@ -1,0 +1,31 @@
+.pio/
+.cache/
+.venv-flash/
+.venv-build/
+managed_components/
+__pycache__/
+*.pyc
+
+tools/codex_muse_bridge/.venv/
+tools/codex_muse_bridge/*.log
+
+# Historical Muse Radio artifacts are not part of ChatG-PET.
+RadioV01/*.bin
+RadioV01/*.ota
+RadioV01/radio.php
+RadioV01/UsbMicEspressifConfig.h
+RadioV01/UsbMicEspressifPoc.cpp
+
+# Keep vendored build sources and licenses, omit upstream examples/test data.
+libraries/ArduinoHttpClient/
+libraries/**/.github/
+libraries/**/examples/
+libraries/**/test/
+libraries/**/tests/
+libraries/**/docs/
+libraries/**/tools/
+libraries/ArduinoJson/extras/
+libraries/ESP32-audioI2S/additional_info/
+libraries/IRremoteESP8266/assets/
+libraries/PNGdec/linux/
+libraries/TFT_eSPI/Tools/
