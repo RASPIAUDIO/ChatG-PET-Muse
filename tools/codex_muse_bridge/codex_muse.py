@@ -9,6 +9,7 @@ import io
 import json
 import os
 import queue
+import re
 import struct
 import subprocess
 import sys
@@ -20,6 +21,11 @@ from typing import Any
 
 import tkinter as tk
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageGrab, ImageStat, ImageTk
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 support for existing Windows installs.
+    import tomli as tomllib
 
 
 SPRITE_COLUMNS = 8
@@ -51,6 +57,8 @@ CODEX_OVERLAY_TITLE = "Codex"
 CODEX_OVERLAY_SEARCH_WIDTH = 760
 CODEX_OVERLAY_SEARCH_HEIGHT = 440
 CODEX_PET_BLUE_MIN = 105
+CODEX_PET_CHROMA_MIN = 24
+CODEX_PET_BRIGHTNESS_MIN = 55
 CODEX_PET_MATCH_MAX_SCORE = 55.0
 CODEX_BUBBLE_WINDOW_RECT = (66, 352, 672, 449)
 CODEX_BUBBLE_OUTPUT_SIZE = (304, 60)
@@ -543,24 +551,37 @@ def read_asar_header(archive: Path) -> tuple[dict[str, Any], int]:
     return json.loads(header_text), header_size
 
 
-def find_codex_sprite(node: dict[str, Any], prefix: str = "") -> tuple[str, dict[str, Any]] | None:
+CODEX_SPRITESHEET_PATTERN = re.compile(
+    r"^(?P<avatar_id>[a-z0-9-]+)-spritesheet-v\d+.*\.webp$"
+)
+
+
+def find_codex_sprites(
+    node: dict[str, Any],
+    prefix: str = "",
+) -> dict[str, tuple[str, dict[str, Any]]]:
+    found: dict[str, tuple[str, dict[str, Any]]] = {}
     for name, entry in node.get("files", {}).items():
         path = f"{prefix}/{name}" if prefix else name
-        if name.startswith("codex-spritesheet-v") and name.endswith(".webp"):
-            return path, entry
+        match = CODEX_SPRITESHEET_PATTERN.match(name)
+        if match:
+            found[match.group("avatar_id")] = (path, entry)
         if "files" in entry:
-            found = find_codex_sprite(entry, path)
-            if found:
-                return found
-    return None
+            found.update(find_codex_sprites(entry, path))
+    return found
 
 
-def load_codex_sprite(archive: Path) -> Image.Image:
-    header, header_size = read_asar_header(archive)
-    found = find_codex_sprite(header)
-    if not found:
-        raise FileNotFoundError("Codex pet spritesheet not found in app.asar")
-    relative_path, info = found
+def find_codex_sprite(node: dict[str, Any], prefix: str = "") -> tuple[str, dict[str, Any]] | None:
+    """Return the original Codex sheet for callers using the legacy helper."""
+    return find_codex_sprites(node, prefix).get("codex")
+
+
+def _load_asar_image(
+    archive: Path,
+    header_size: int,
+    relative_path: str,
+    info: dict[str, Any],
+) -> Image.Image:
     if info.get("unpacked"):
         data = (Path(f"{archive}.unpacked") / relative_path).read_bytes()
     else:
@@ -570,8 +591,11 @@ def load_codex_sprite(archive: Path) -> Image.Image:
             stream.seek(offset)
             data = stream.read(size)
         if len(data) != size:
-            raise ValueError("Codex pet asset is truncated")
-    sheet = Image.open(io.BytesIO(data)).convert("RGBA")
+            raise ValueError(f"Codex pet asset is truncated: {relative_path}")
+    return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _validate_codex_sprite(sheet: Image.Image) -> None:
     expected_width = SPRITE_COLUMNS * SPRITE_WIDTH
     if (
         sheet.width != expected_width
@@ -582,8 +606,25 @@ def load_codex_sprite(archive: Path) -> Image.Image:
             f"Unexpected Codex pet sheet size {sheet.size}; expected {expected_width}px wide "
             f"and at least {MIN_SPRITE_ROWS} rows of {SPRITE_HEIGHT}px"
         )
-    print(f"Codex pet: {relative_path} from {archive}")
-    return sheet
+
+
+def load_codex_sprites(archive: Path) -> dict[str, Image.Image]:
+    header, header_size = read_asar_header(archive)
+    found = find_codex_sprites(header)
+    if "codex" not in found:
+        raise FileNotFoundError("Codex pet spritesheets not found in app.asar")
+
+    sheets: dict[str, Image.Image] = {}
+    for avatar_id, (relative_path, info) in sorted(found.items()):
+        sheet = _load_asar_image(archive, header_size, relative_path, info)
+        _validate_codex_sprite(sheet)
+        sheets[avatar_id] = sheet
+    print(f"Codex pets: {', '.join(sheets)} from {archive}")
+    return sheets
+
+
+def load_codex_sprite(archive: Path) -> Image.Image:
+    return load_codex_sprites(archive)["codex"]
 
 
 def _largest_component_bbox(mask: Image.Image) -> tuple[int, int, int, int] | None:
@@ -664,6 +705,59 @@ def pet_blue_bbox(
         min(image.width, right),
         min(image.height, bottom),
     )
+
+
+def pet_color_bbox(
+    image: Image.Image,
+    suppress_thin_noise: bool = False,
+) -> tuple[int, int, int, int] | None:
+    """Find a pet's chromatic pixels independently of its selected palette."""
+    red, green, blue = image.convert("RGB").split()
+    brightest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    darkest = ImageChops.darker(ImageChops.darker(red, green), blue)
+    chroma = ImageChops.subtract(brightest, darkest).point(
+        lambda value: 255 if value > CODEX_PET_CHROMA_MIN else 0
+    )
+    bright_enough = brightest.point(
+        lambda value: 255 if value > CODEX_PET_BRIGHTNESS_MIN else 0
+    )
+    mask = ImageChops.multiply(chroma, bright_enough)
+    if not suppress_thin_noise:
+        return mask.getbbox()
+
+    cleaned_mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(5))
+    cleaned_bbox = cleaned_mask.getbbox()
+    if cleaned_bbox is None:
+        return None
+    local_bbox = mask.crop(cleaned_bbox).getbbox()
+    if local_bbox is None:
+        return None
+    return (
+        cleaned_bbox[0] + local_bbox[0],
+        cleaned_bbox[1] + local_bbox[1],
+        cleaned_bbox[0] + local_bbox[2],
+        cleaned_bbox[1] + local_bbox[3],
+    )
+
+
+def read_codex_desktop_settings(config_path: Path) -> tuple[str | None, int]:
+    """Read the live pet selection and size from Codex's desktop settings."""
+    try:
+        with config_path.open("rb") as stream:
+            config = tomllib.load(stream)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None, 112
+
+    desktop = config.get("desktop")
+    if not isinstance(desktop, dict):
+        return None, 112
+    avatar_id = desktop.get("selected-avatar-id")
+    if not isinstance(avatar_id, str) or not avatar_id.strip():
+        avatar_id = None
+    pet_size = desktop.get("avatar-overlay-mascot-width-px", 112)
+    if not isinstance(pet_size, (int, float)):
+        pet_size = 112
+    return avatar_id, max(80, min(224, round(pet_size)))
 
 
 def bubble_crop_for_overlay(
@@ -776,21 +870,83 @@ class PetFrameTemplate:
     column: int
     image: Image.Image
     opaque_mask: Image.Image
-    blue_bbox: tuple[int, int, int, int]
+    color_bbox: tuple[int, int, int, int]
 
 
 class CodexOverlayMirror:
     """Mirror the exact frame rendered by Codex's transparent pet window."""
 
-    def __init__(self, sheet: Image.Image):
-        self.sheet = sheet
+    def __init__(
+        self,
+        sheets: Image.Image | dict[str, Image.Image],
+        config_path: Path | None = None,
+    ):
+        if isinstance(sheets, Image.Image):
+            sheets = {"codex": sheets}
+        if not sheets:
+            raise ValueError("At least one Codex pet spritesheet is required")
+        self.sheets = dict(sheets)
+        self.default_sheet = self.sheets.get("codex", next(iter(self.sheets.values())))
+        self.active_avatar_id = "codex"
+        self.sheet: Image.Image | None = self.sheets.get("codex", self.default_sheet)
+        self.pet_width_css = 112
+        self.config_path = config_path or Path.home() / ".codex" / "config.toml"
+        self.config_mtime_ns: int | None = None
         self.hwnd: int | None = None
         self.frame_size = (0, 0)
         self.templates: list[PetFrameTemplate] = []
+        self.template_cache: dict[
+            tuple[str, tuple[int, int]], list[PetFrameTemplate]
+        ] = {}
         self.last_frame: Image.Image | None = None
         self.available = False
         self.next_window_scan_at = 0.0
         self.reported_window = False
+        self._refresh_selected_avatar(None, force=True)
+
+    def _refresh_selected_avatar(
+        self,
+        fallback_bubble: Image.Image | None,
+        force: bool = False,
+    ) -> bool:
+        try:
+            mtime_ns = self.config_path.stat().st_mtime_ns
+        except OSError:
+            return False
+        if not force and mtime_ns == self.config_mtime_ns:
+            return False
+
+        avatar_id, pet_width_css = read_codex_desktop_settings(self.config_path)
+        if avatar_id is None:
+            return False
+        self.config_mtime_ns = mtime_ns
+        size_changed = pet_width_css != self.pet_width_css
+        avatar_changed = avatar_id != self.active_avatar_id
+        self.pet_width_css = pet_width_css
+        if not avatar_changed and not size_changed:
+            return False
+
+        if avatar_changed:
+            self.active_avatar_id = avatar_id
+            self.sheet = self.sheets.get(avatar_id)
+            print(f"Codex pet selected: {avatar_id}", flush=True)
+        self.frame_size = (0, 0)
+        self.templates = []
+        self.last_frame = None
+        if self.sheet is not None:
+            idle = self.sheet.crop((0, 0, SPRITE_WIDTH, SPRITE_HEIGHT))
+            self.last_frame = self._compose_muse_frame(idle, fallback_bubble)
+        return True
+
+    def _rendered_frame_size(self) -> tuple[int, int]:
+        dpi = 96
+        if self.hwnd:
+            try:
+                dpi = int(ctypes.windll.user32.GetDpiForWindow(self.hwnd)) or 96
+            except (AttributeError, OSError):
+                pass
+        width = max(1, round(self.pet_width_css * dpi / 96))
+        return width, max(1, round(width * SPRITE_HEIGHT / SPRITE_WIDTH))
 
     @staticmethod
     def _window_title(hwnd: int) -> str:
@@ -844,7 +1000,17 @@ class CodexOverlayMirror:
     def _build_templates(self, frame_size: tuple[int, int]) -> None:
         if frame_size == self.frame_size:
             return
+        cache_key = (self.active_avatar_id, frame_size)
+        cached = self.template_cache.get(cache_key)
+        if cached is not None:
+            self.frame_size = frame_size
+            self.templates = cached
+            return
         templates: list[PetFrameTemplate] = []
+        if self.sheet is None:
+            self.frame_size = frame_size
+            self.templates = templates
+            return
         for row in range(self.sheet.height // SPRITE_HEIGHT):
             for column in range(SPRITE_COLUMNS):
                 left = column * SPRITE_WIDTH
@@ -855,17 +1021,18 @@ class CodexOverlayMirror:
                 if tile.getbbox() is None:
                     continue
                 rendered = tile.resize(frame_size, Image.Resampling.BILINEAR)
-                blue_bbox = pet_blue_bbox(rendered)
-                if blue_bbox is None:
+                color_bbox = pet_color_bbox(rendered, suppress_thin_noise=True)
+                if color_bbox is None:
                     continue
                 opaque_mask = rendered.getchannel("A").point(
                     lambda value: 255 if value >= 240 else 0
                 )
                 templates.append(
-                    PetFrameTemplate(row, column, rendered, opaque_mask, blue_bbox)
+                    PetFrameTemplate(row, column, rendered, opaque_mask, color_bbox)
                 )
         self.frame_size = frame_size
         self.templates = templates
+        self.template_cache[cache_key] = templates
 
     @staticmethod
     def _extract_live_pet(
@@ -897,34 +1064,32 @@ class CodexOverlayMirror:
     def _match_frame_with_bbox(
         self,
         capture: Image.Image,
+        frame_size: tuple[int, int] | None = None,
     ) -> tuple[Image.Image | None, tuple[int, int, int, int] | None]:
-        actual_bbox = pet_blue_bbox(capture, suppress_thin_noise=True)
+        actual_bbox = pet_color_bbox(capture, suppress_thin_noise=True)
         if actual_bbox is None:
             return None, None
         actual_width = actual_bbox[2] - actual_bbox[0]
         actual_height = actual_bbox[3] - actual_bbox[1]
-        if actual_height < 80:
-            return None, None
-
-        scale = actual_height / 165.0
-        frame_size = (round(SPRITE_WIDTH * scale), round(SPRITE_HEIGHT * scale))
+        frame_size = frame_size or (SPRITE_WIDTH, SPRITE_HEIGHT)
         self._build_templates(frame_size)
 
         best_score = float("inf")
         best_frame: Image.Image | None = None
         for template in self.templates:
-            blue_bbox = template.blue_bbox
-            template_width = blue_bbox[2] - blue_bbox[0]
-            template_height = blue_bbox[3] - blue_bbox[1]
+            color_bbox = template.color_bbox
+            template_width = color_bbox[2] - color_bbox[0]
+            template_height = color_bbox[3] - color_bbox[1]
             dimension_error = abs(actual_width - template_width) + abs(actual_height - template_height)
-            if dimension_error > 12:
+            maximum_dimension_error = max(14, round((actual_width + actual_height) * 0.08))
+            if dimension_error > maximum_dimension_error:
                 continue
 
             origin_x = round(
-                (actual_bbox[0] + actual_bbox[2] - blue_bbox[0] - blue_bbox[2]) / 2
+                (actual_bbox[0] + actual_bbox[2] - color_bbox[0] - color_bbox[2]) / 2
             )
             origin_y = round(
-                (actual_bbox[1] + actual_bbox[3] - blue_bbox[1] - blue_bbox[3]) / 2
+                (actual_bbox[1] + actual_bbox[3] - color_bbox[1] - color_bbox[3]) / 2
             )
             frame_width, frame_height = frame_size
             if (
@@ -946,8 +1111,6 @@ class CodexOverlayMirror:
                 best_frame = template.image
 
         if best_score <= CODEX_PET_MATCH_MAX_SCORE:
-            return best_frame, actual_bbox
-        if best_frame is not None:
             return best_frame, actual_bbox
         return self._extract_live_pet(capture, actual_bbox), actual_bbox
 
@@ -993,6 +1156,8 @@ class CodexOverlayMirror:
     def capture_frame(self, fallback_bubble: Image.Image | None = None) -> Image.Image | None:
         if os.name != "nt":
             return None
+        if self._refresh_selected_avatar(fallback_bubble):
+            return self.last_frame
         now = time.monotonic()
         if self.hwnd is None and now >= self.next_window_scan_at:
             self.next_window_scan_at = now + 2.0
@@ -1011,7 +1176,7 @@ class CodexOverlayMirror:
             include_layered_windows=True,
             all_screens=True,
         ).convert("RGB")
-        pet, pet_bbox = self._match_frame_with_bbox(capture)
+        pet, pet_bbox = self._match_frame_with_bbox(capture, self._rendered_frame_size())
         if pet is not None and pet_bbox is not None:
             bubble = bubble_crop_for_overlay(
                 capture,
@@ -1275,7 +1440,12 @@ class PetWindow:
         row, column, duration = frames[self.frame_index]
         left = column * SPRITE_WIDTH
         top = row * SPRITE_HEIGHT
-        pet = self.sheet.crop((left, top, left + SPRITE_WIDTH, top + SPRITE_HEIGHT))
+        fallback_sheet = (
+            self.overlay_mirror.sheet
+            if self.overlay_mirror and self.overlay_mirror.sheet is not None
+            else self.sheet
+        )
+        pet = fallback_sheet.crop((left, top, left + SPRITE_WIDTH, top + SPRITE_HEIGHT))
         frame = CodexOverlayMirror._compose_muse_frame(pet, fallback_bubble)
         self.photo = ImageTk.PhotoImage(frame)
         self.label.configure(image=self.photo)
@@ -1326,7 +1496,11 @@ def main() -> int:
         return 0
 
     archive = locate_codex_asar(args.app_asar)
-    sheet = load_codex_sprite(archive)
+    sheets = load_codex_sprites(archive)
+    selected_avatar_id, _pet_width = read_codex_desktop_settings(
+        Path.home() / ".codex" / "config.toml"
+    )
+    sheet = sheets.get(selected_avatar_id or "codex", sheets["codex"])
     monitor = choose_monitor(monitors, args.monitor, args.preview)
     print(f"Using monitor {monitor.index}: {monitor.name} at {monitor.left},{monitor.top}")
     sessions_root = args.sessions_root or Path.home() / ".codex" / "sessions"
@@ -1337,7 +1511,7 @@ def main() -> int:
     overlay_mirror = (
         None
         if args.no_overlay_mirror or args.state_file or args.no_auto_state
-        else CodexOverlayMirror(sheet)
+        else CodexOverlayMirror(sheets)
     )
     PetWindow(
         sheet,

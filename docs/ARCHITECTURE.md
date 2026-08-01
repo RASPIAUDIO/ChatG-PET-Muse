@@ -56,6 +56,11 @@ firmware configures the real stereo capture path and exposes two USB input
 channels. Do not replace it with a duplicated mono stream. The working profile
 uses the validated high-gain codec setup and no software noise gate.
 
+Microphone samples are transferred from the codec to UAC in 10 ms batches on
+the audio core. Batching keeps the per-millisecond TinyUSB service path and the
+USB display renderer responsive while Windows holds the microphone endpoint
+open, including after a PTT cycle.
+
 The same USB device exposes stereo speaker playback. USB audio servicing and
 display transfers share the native USB stack, so changes must be tested with
 simultaneous display updates, playback, and capture.
@@ -65,7 +70,9 @@ simultaneous display updates, playback, and capture.
 `tools/codex_muse_bridge/codex_muse.py`:
 
 - discovers the secondary 320 x 240 monitor;
-- reads the locally installed Codex pet and visible activity bubble;
+- loads every built-in pet from the locally installed Codex application;
+- follows `desktop.selected-avatar-id` in `~/.codex/config.toml` and mirrors the
+  selected pet plus its visible activity bubble;
 - falls back to local Codex task state when direct overlay capture is not
   available;
 - listens for F13-F20 without letting those private keys act in other apps;
@@ -106,9 +113,9 @@ only when all of these pass:
 
 - The hybrid build compiles many historical radio/network dependencies and is
   slow from a clean checkout.
-- Live overlay extraction currently locates the pet from its saturated blue
-  pixels. Standard blue variants mirror automatically, but a future radically
-  non-blue pet may require color-independent foreground detection.
+- Built-in pets are detected with palette-independent chroma matching. Custom
+  user-created pets fall back to live foreground extraction and may need a
+  dedicated matcher if their artwork is entirely monochrome.
 - The Windows bridge is a background process without a tray UI or automatic
   login startup.
 - Display-driver installation still requires Windows administrator approval.

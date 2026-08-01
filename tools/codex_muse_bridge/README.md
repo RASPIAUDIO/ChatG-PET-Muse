@@ -14,11 +14,13 @@ is not copied into this repository.
 The first start creates a local Python environment and installs Pillow. The
 bridge automatically selects a secondary 320x240 monitor. Press `Esc` to close
 the pet window. By default, it mirrors the exact animation frame and activity
-bubble shown by the floating Codex pet on the main screen. If that pet window
-is unavailable, it falls back to activity inferred from the newest local Codex
-task and displays the latest visible assistant message in the bubble. Reasoning
-and tool output are never shown. Keep the bridge open to use the Muse buttons
-with Codex. It captures private
+bubble shown by the floating Codex pet on the main screen. Changing the pet in
+Codex settings updates the Muse automatically; the bridge watches Codex's local
+desktop setting and supports every built-in pet shipped with the installed app.
+If the floating pet window is unavailable, it falls back to activity inferred
+from the newest local Codex task and displays the latest visible assistant
+message in the bubble. Reasoning and tool output are never shown. Keep the
+bridge open to use the Muse buttons with Codex. It captures private
 `F13` through `F20` signals, brings Codex Desktop to the
 foreground, and only then sends the real Codex shortcut. The reserved signals
 do nothing in other applications when the bridge is closed.

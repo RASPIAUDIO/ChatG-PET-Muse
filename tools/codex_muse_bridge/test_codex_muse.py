@@ -17,6 +17,8 @@ from codex_muse import (
     CodexSessionState,
     bubble_crop_for_overlay,
     pet_blue_bbox,
+    pet_color_bbox,
+    read_codex_desktop_settings,
     render_text_bubble,
     shortcut_key_events,
     visible_assistant_text,
@@ -152,6 +154,53 @@ class PetFrameTests(unittest.TestCase):
             pet_blue_bbox(image, suppress_thin_noise=True),
             (55, 15, 105, 70),
         )
+
+    def test_finds_non_blue_pet_and_ignores_thin_colored_ui(self) -> None:
+        image = Image.new("RGB", (120, 90), "white")
+        draw = ImageDraw.Draw(image)
+        draw.line((2, 5, 115, 5), fill=(30, 90, 210), width=1)
+        draw.rectangle((25, 20, 55, 70), fill=(225, 95, 35))
+        draw.rectangle((70, 25, 100, 72), fill=(130, 85, 175))
+
+        self.assertEqual(
+            pet_color_bbox(image, suppress_thin_noise=True),
+            (25, 20, 101, 73),
+        )
+
+    def test_reads_selected_pet_from_codex_desktop_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.toml"
+            config.write_text(
+                '[desktop]\nselected-avatar-id = "hoots"\n'
+                'avatar-overlay-mascot-width-px = 180\n',
+                encoding="utf-8",
+            )
+
+            self.assertEqual(read_codex_desktop_settings(config), ("hoots", 180))
+
+    def test_switching_selected_pet_discards_the_previous_frame(self) -> None:
+        codex = Image.new("RGBA", (192, 208), (60, 110, 220, 255))
+        hoots = Image.new("RGBA", (192, 208), (225, 105, 25, 255))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.toml"
+            config.write_text(
+                '[desktop]\nselected-avatar-id = "codex"\n',
+                encoding="utf-8",
+            )
+            mirror = CodexOverlayMirror({"codex": codex, "hoots": hoots}, config)
+            old_frame = mirror.last_frame
+            config.write_text(
+                '[desktop]\nselected-avatar-id = "hoots"\n',
+                encoding="utf-8",
+            )
+
+            changed = mirror._refresh_selected_avatar(None, force=True)
+
+            self.assertTrue(changed)
+            self.assertEqual(mirror.active_avatar_id, "hoots")
+            self.assertIs(mirror.sheet, hoots)
+            self.assertIsNot(mirror.last_frame, old_frame)
+            self.assertGreater(mirror.last_frame.getpixel((160, 120))[0], 200)
 
     def test_crops_activity_bubble_relative_to_overlay(self) -> None:
         image = Image.new("RGB", (760, 440), "white")
