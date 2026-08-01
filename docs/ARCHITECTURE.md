@@ -106,6 +106,9 @@ only when all of these pass:
 
 - The hybrid build compiles many historical radio/network dependencies and is
   slow from a clean checkout.
+- Live overlay extraction currently locates the pet from its saturated blue
+  pixels. Standard blue variants mirror automatically, but a future radically
+  non-blue pet may require color-independent foreground detection.
 - The Windows bridge is a background process without a tray UI or automatic
   login startup.
 - Display-driver installation still requires Windows administrator approval.
