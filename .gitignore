@@ -12,6 +12,7 @@ tools/codex_muse_bridge/*.log
 # Historical Muse Radio artifacts are not part of ChatG-PET.
 RadioV01/*.bin
 RadioV01/*.ota
+RadioV01/*.ino.cpp
 RadioV01/radio.php
 RadioV01/UsbMicEspressifConfig.h
 RadioV01/UsbMicEspressifPoc.cpp
