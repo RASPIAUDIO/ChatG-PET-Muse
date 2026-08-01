@@ -1,92 +1,96 @@
 # ChatG-PET Muse
 
-ChatG-PET transforme une **Muse Radio** en périphérique USB pour Codex Desktop:
+ChatG-PET turns a **Muse Radio** into a single USB peripheral for Codex
+Desktop:
 
-- écran secondaire 320 x 240 affichant le personnage et sa bulle;
-- sortie audio USB stéréo;
-- microphone USB stéréo issu des deux microphones différentiels;
-- boutons physiques pour la dictée PTT et les actions Codex.
+- a 320 x 240 secondary display for the Codex pet and activity bubble;
+- stereo USB speaker output;
+- stereo USB microphone input from the two differential microphones;
+- physical controls for push-to-talk dictation and Codex actions.
 
-Tout passe par le câble USB. Ce projet n’utilise ni Wi-Fi, ni mot de passe, ni
-serveur web.
+Everything uses the application USB cable. This firmware does not require
+Wi-Fi, a Wi-Fi password, or a web server.
 
-## Installation rapide sous Windows
+## Quick Windows installation
 
-Prérequis: Windows 10 ou Windows 11, Codex Desktop installé, une connexion
-Internet pendant la première installation et un compte administrateur pour le
-pilote d’écran.
+Requirements: Windows 10 or Windows 11, Codex Desktop already installed, an
+Internet connection for the first installation, and administrator access for
+the display driver.
 
-1. Téléchargez ce dépôt avec **Code > Download ZIP**, puis décompressez-le.
-2. Branchez le port USB applicatif de la Muse Radio.
-3. Double-cliquez sur `INSTALL_WINDOWS.cmd`.
-4. Si le programme le demande, maintenez **BOOT**, appuyez brièvement sur
-   **RESET**, relâchez **RESET**, puis relâchez **BOOT**.
-5. Acceptez l’installation du pilote d’écran Espressif.
-6. Dans **Paramètres Windows > Système > Son**, choisissez `Muse Radio` comme
-   sortie et comme entrée.
-7. Ouvrez Codex Desktop, puis le raccourci **Start ChatG-PET Muse** créé sur le
-   Bureau.
+1. Download this repository with **Code > Download ZIP** and extract it fully.
+2. Connect the Muse Radio application USB port.
+3. Double-click `INSTALL_WINDOWS.cmd`.
+4. If prompted, hold **BOOT**, tap and release **RESET**, then release **BOOT**.
+5. Accept the signed USB display driver installation.
+6. In **Windows Settings > System > Sound**, select `Muse Radio` for both
+   output and input.
+7. Open Codex Desktop, then use the **Start ChatG-PET Muse** shortcut created
+   on the Desktop.
 
-L’installateur utilise l’image vérifiée
+The installer uses the checksummed factory image in
 [`firmware/chatg-pet-muse.factory.bin`](firmware/chatg-pet-muse.factory.bin).
-Il installe uniquement les dépendances locales nécessaires au bridge. Pour une
-procédure illustrée et les cas particuliers, consultez
-[`docs/INSTALLATION.md`](docs/INSTALLATION.md).
+It does not require Git, Visual Studio Code, or PlatformIO. See
+[`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the complete new-machine
+procedure.
 
-## Mapping des boutons
+## Muse Radio controls
 
-| Commande Muse Radio | Action |
+| Muse Radio control | Action |
 | --- | --- |
-| Tourner l’encodeur **Volume** | Volume Windows - / + |
-| Maintenir l’encodeur **Volume** | Démarrer la dictée PTT |
-| Relâcher l’encodeur **Volume** | Arrêter et envoyer la dictée |
-| Tourner l’encodeur **Station** | Tâche Codex précédente / suivante |
-| Appuyer sur l’encodeur **Station** | Menu de commandes Codex |
-| Bouton de façade 1 (`sw0`) | Nouvelle tâche |
-| Bouton de façade 2 (`sw1`) | Tâche rapide |
-| Bouton de façade 3 (`sw2`) | Ouvrir la revue |
-| Bouton de façade 4 (`sw3`) | Conversation vocale |
+| Turn the **Volume** encoder | Windows volume down/up |
+| Hold the **Volume** encoder | Start push-to-talk dictation |
+| Release the **Volume** encoder | Stop and submit dictation |
+| Turn the **Station** encoder | Previous/next Codex task |
+| Press the **Station** encoder | Open the Codex command menu |
+| Front button 1 (`sw0`) | New task |
+| Front button 2 (`sw1`) | Quick task |
+| Front button 3 (`sw2`) | Open review |
+| Front button 4 (`sw3`) | Voice conversation |
 
-Les numéros 1 à 4 correspondent à l’ordre logique `sw0` à `sw3` du matériel.
-Selon la façade utilisée, ne déduisez pas l’ordre gauche-droite sans vérifier
-les marquages. Le détail des raccourcis et des GPIO est dans
-[`docs/CONTROLS.md`](docs/CONTROLS.md).
+Buttons 1 through 4 are the firmware's logical `sw0` through `sw3` order.
+Do not infer a left-to-right order without checking the labels on the specific
+front panel. See [`docs/CONTROLS.md`](docs/CONTROLS.md) for USB signals,
+shortcuts, and GPIO assignments.
 
-## Utilisation quotidienne
+## Daily use
 
-Le bridge doit tourner pour l’écran et les actions Codex. Il démarre avec le
-raccourci du Bureau ou avec `START_CHATG_PET.cmd`. Le réglage de volume reste
-un contrôle multimédia Windows standard.
+The Windows bridge must be running for the display and Codex actions. Start it
+with the Desktop shortcut or `START_CHATG_PET.cmd`. The volume encoder uses
+standard USB media keys and continues to control Windows volume without the
+bridge.
 
-Pour dicter, attendez que Codex soit disponible, maintenez l’encodeur Volume,
-parlez, puis relâchez-le. Le bridge maintient `Ctrl+Shift+D` exactement pendant
-la durée de l’appui physique.
+For dictation, wait until Codex is ready, hold the Volume encoder while
+speaking, then release it. The bridge holds `Ctrl+Shift+D` for exactly the
+physical press duration.
 
-En cas de problème, lancez `DIAGNOSTIC.cmd`, puis consultez
-[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
+Run `DIAGNOSTIC.cmd` if the display, microphone, speakers, or controls do not
+work. Detailed checks are in [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).
 
-## Développement
+## Development
 
-Le dépôt contient le firmware, le composant USB et le bridge Windows. Pour
-compiler une nouvelle image complète, double-cliquez sur
-`BUILD_FIRMWARE.cmd`, ou exécutez:
+The repository contains the complete firmware source, modified USB component,
+vendored build libraries, Windows bridge, tests, installer, and reproducible
+build configuration. Build a new factory image with `BUILD_FIRMWARE.cmd` or:
 
 ```powershell
 pio run -e chatg_pet_muse
 ```
 
-La configuration épingle les versions du framework Arduino ESP32 et de la
-plateforme. Les détails sont dans [`docs/BUILD.md`](docs/BUILD.md).
+The first hybrid Arduino + ESP-IDF build is large and can take a long time on
+Windows. See [`docs/BUILD.md`](docs/BUILD.md) for pinned versions and build
+performance guidance, and [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for a
+technical handoff.
 
-## Contenu du dépôt
+## Repository layout
 
-- `firmware/`: image complète prête à flasher à l’adresse `0x0` et checksum;
-- `RadioV01/`: application embarquée Muse Radio;
-- `components/`: périphérique USB composite écran/audio/micro/HID;
-- `tools/codex_muse_bridge/`: bridge local entre Muse Radio et Codex Desktop;
-- `scripts/`: installation, flash, démarrage, compilation et diagnostic.
+- `firmware/`: full image for flash address `0x0` and its SHA-256 checksum;
+- `RadioV01/`: Muse Radio application firmware;
+- `components/`: modified composite USB display/audio/microphone/HID device;
+- `libraries/`: vendored build dependencies and their licenses;
+- `tools/codex_muse_bridge/`: local Windows bridge for Codex Desktop;
+- `scripts/`: install, flash, start, build, and diagnostic automation;
+- `docs/`: installation, controls, build, architecture, and troubleshooting.
 
-Le pilote d’écran n’est pas redistribué dans ce dépôt. L’installateur télécharge
-l’exécutable distribué par Espressif et vérifie sa signature Authenticode avant
-de le lancer.
-Consultez [`NOTICE.md`](NOTICE.md) pour les attributions.
+The display driver is not redistributed in this repository. The installer
+downloads it from Espressif and validates its Authenticode signature before
+launching it. See [`NOTICE.md`](NOTICE.md) for attribution.

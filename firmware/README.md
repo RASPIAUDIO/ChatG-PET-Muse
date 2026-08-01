@@ -1,8 +1,15 @@
-# Firmware précompilé
+# Prebuilt firmware
 
-`chatg-pet-muse.factory.bin` est une image ESP32-S3 complète à écrire à
-l’adresse `0x0`. `FLASH_FIRMWARE.cmd` vérifie d’abord sa somme SHA-256 avec
-`chatg-pet-muse.factory.sha256`.
+`chatg-pet-muse.factory.bin` is a complete ESP32-S3 image for flash address
+`0x0`. `FLASH_FIRMWARE.cmd` verifies it against
+`chatg-pet-muse.factory.sha256` before writing anything.
 
-Ne flashez pas cette image à `0x10000`: cette adresse est réservée à une image
-d’application seule.
+The factory image contains the bootloader, partition table, OTA boot
+application, and main firmware at their correct offsets. Do not flash this file
+at `0x10000`; that address is only for an application-only image.
+
+Validate it manually with:
+
+```powershell
+python -m esptool image-info firmware/chatg-pet-muse.factory.bin
+```

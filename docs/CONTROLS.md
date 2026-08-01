@@ -1,49 +1,56 @@
-# Commandes de la Muse Radio
+# Muse Radio controls
 
-## Mapping utilisateur
+## User mapping
 
-| Commande | Signal USB | Action Windows/Codex |
+| Physical control | Private USB signal | Windows/Codex action |
 | --- | --- | --- |
-| Encodeur Volume, rotation | Consumer Volume -/+ | Volume système |
-| Encodeur Volume, appui maintenu | `F13` maintenu | `Ctrl+Shift+D` maintenu, démarrage PTT |
-| Encodeur Volume, relâchement | relâchement de `F13` | relâchement de `Ctrl+Shift+D`, envoi PTT |
-| Encodeur Station, rotation -/+ | `F19` / `F20` | tâche précédente / suivante |
-| Encodeur Station, clic | `F14` | `Ctrl+Shift+P`, menu de commandes |
-| Bouton 1, `sw0` | `F15` | `Ctrl+N`, nouvelle tâche |
-| Bouton 2, `sw1` | `F16` | `Ctrl+Alt+N`, tâche rapide |
-| Bouton 3, `sw2` | `F17` | `Ctrl+Shift+G`, ouvrir la revue |
-| Bouton 4, `sw3` | `F18` | `Ctrl+Shift+V`, conversation vocale |
+| Volume encoder rotation | Consumer Volume -/+ | System volume |
+| Hold Volume encoder | hold `F13` | hold `Ctrl+Shift+D`, start PTT |
+| Release Volume encoder | release `F13` | release `Ctrl+Shift+D`, submit PTT |
+| Station encoder rotation -/+ | `F19` / `F20` | previous/next task |
+| Station encoder press | `F14` | `Ctrl+Shift+P`, command menu |
+| Button 1, `sw0` | `F15` | `Ctrl+N`, new task |
+| Button 2, `sw1` | `F16` | `Ctrl+Alt+N`, quick task |
+| Button 3, `sw2` | `F17` | `Ctrl+Shift+G`, open review |
+| Button 4, `sw3` | `F18` | `Ctrl+Shift+V`, voice conversation |
 
-`F13` à `F20` sont des signaux privés entre le firmware et le bridge. Ils
-évitent que la radio envoie directement des combinaisons qui pourraient agir
-dans une autre application. Le bridge met Codex au premier plan, puis émet le
-raccourci réel.
+`F13` through `F20` are private signals between the firmware and the Windows
+bridge. The firmware does not send Codex shortcuts directly, which prevents a
+Muse button from acting in an unrelated application. The bridge receives the
+private signal, focuses Codex Desktop, and then emits the real shortcut.
 
-La rotation Volume utilise les touches multimédia USB standard et fonctionne
-même sans bridge. Toutes les actions Codex exigent que
-`START_CHATG_PET.cmd` soit lancé.
+Volume rotation uses standard USB consumer media keys and works without the
+bridge. Every Codex-specific action requires `START_CHATG_PET.cmd` to be
+running.
 
-## Push-to-talk
+## Push-to-talk behavior
 
-Le PTT dépend des deux transitions physiques:
+PTT depends on both physical edges:
 
-1. appui: `F13` reste enfoncé et le bridge maintient `Ctrl+Shift+D`;
-2. parole: le microphone USB stéréo transmet les deux canaux;
-3. relâchement: les touches sont relâchées, Codex arrête et envoie la dictée.
+1. press: the firmware holds `F13` and the bridge holds `Ctrl+Shift+D`;
+2. speech: the USB microphone streams two real stereo channels;
+3. release: both keys are released, so Codex stops and submits dictation.
 
-Un clic rapide n’est donc pas un interrupteur marche/arrêt. Il faut maintenir le
-bouton pendant toute la phrase.
+The Volume encoder press is not a toggle. Keep it held for the complete spoken
+phrase and release it at the end.
 
-## Mapping matériel
+## Hardware mapping
 
-| Élément | GPIO / entrée |
+| Element | GPIO or input |
 | --- | --- |
-| Encodeur Station A / B | GPIO 6 / GPIO 7 |
-| Encodeur Volume A / B | GPIO 42 / GPIO 3 |
-| Clic encodeur Station | GPIO 45 |
-| Clic encodeur Volume | GPIO 48 |
-| Quatre boutons de façade | réseau résistif ADC sur GPIO 1 |
+| Station encoder A / B | GPIO 6 / GPIO 7 |
+| Volume encoder A / B | GPIO 42 / GPIO 3 |
+| Station encoder press | GPIO 45 |
+| Volume encoder press | GPIO 48 |
+| Four front buttons | resistor ladder ADC on GPIO 1 |
 
-Les quatre références ADC logiques sont `sw0=1863`, `sw1=2355`, `sw2=486` et
-`sw3=930`. L’ordre physique gauche-droite dépend de la façade/carte utilisée;
-les noms `bouton 1` à `bouton 4` désignent donc l’ordre logique du firmware.
+The logical ADC reference values are `sw0=1863`, `sw1=2355`, `sw2=486`, and
+`sw3=930`. The physical left-to-right order can depend on the radio front panel,
+so button numbers in this project always mean the firmware's logical order.
+
+## Debouncing and recovery
+
+Firmware digital and ADC controls use a 35 ms debounce interval. PTT state is
+retried until the USB HID report is accepted. The bridge also has safety
+releases for a lost USB release report, so a disconnected radio cannot leave a
+shortcut held indefinitely.

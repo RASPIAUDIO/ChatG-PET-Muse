@@ -1,76 +1,116 @@
-# Installation Windows de zéro
+# Install on a new Windows machine
 
-Cette procédure est destinée à une Muse Radio neuve ou à une nouvelle personne
-qui n’a encore installé aucun outil de développement.
+This procedure is for a new Muse Radio and a Windows machine with no embedded
+development tools installed.
 
-## Ce qu’il faut
+## Requirements
 
-- Windows 10 ou Windows 11, en 64 bits;
-- Codex Desktop installé et connecté;
-- le câble branché sur le port USB applicatif de la Muse Radio;
-- Internet pour télécharger Python, Pillow et le pilote signé;
-- les droits administrateur pour le pilote d’écran.
+- 64-bit Windows 10 or Windows 11;
+- Codex Desktop installed and signed in;
+- the Muse Radio application USB port and a data-capable USB cable;
+- Internet access for the first installation;
+- administrator access for the USB display driver.
 
-Il n’est pas nécessaire d’installer Visual Studio Code, PlatformIO ou Git pour
-utiliser l’image précompilée.
+You do not need Git, Visual Studio Code, PlatformIO, or an Arduino IDE to use
+the prebuilt firmware.
 
-## Étapes
+## Installation steps
 
-1. Sur la page GitHub du projet, utilisez **Code > Download ZIP**.
-2. Décompressez complètement l’archive dans un dossier normal. N’exécutez pas
-   les scripts directement depuis l’aperçu du ZIP.
-3. Branchez la Muse Radio et double-cliquez sur `INSTALL_WINDOWS.cmd`.
-4. L’installateur recherche Python 3. S’il manque, il l’installe avec `winget`.
-5. Il crée un environnement Python privé dans
-   `tools/codex_muse_bridge/.venv` et y installe Pillow.
-6. Si le firmware ChatG-PET n’est pas détecté, suivez l’instruction BOOT/RESET
-   affichée à l’écran. L’image est vérifiée par SHA-256 avant le flash.
-7. Acceptez la demande administrateur du pilote d’écran Espressif.
-8. L’installateur passe Windows en mode **Étendre ces affichages**, crée un
-   raccourci sur le Bureau et démarre le bridge en arrière-plan.
+1. On the GitHub project page, select **Code > Download ZIP**.
+2. Extract the complete archive to a normal folder. Do not run scripts from the
+   ZIP preview.
+3. Connect the Muse Radio application USB port.
+4. Double-click `INSTALL_WINDOWS.cmd`.
+5. The installer finds Python 3. If it is missing, it installs Python for the
+   current user with `winget`.
+6. It creates a private environment in `tools/codex_muse_bridge/.venv` and
+   installs Pillow there.
+7. If ChatG-PET firmware is not detected, follow the displayed BOOT/RESET
+   instructions. The factory image is checked with SHA-256 before flashing.
+8. Accept the Windows administrator prompt for the USB display driver.
+9. The installer selects **Extend these displays**, creates a Desktop shortcut,
+   and starts the bridge in the background.
 
-Le pilote signé utilisé est distribué par Espressif:
+## Enter the ESP32-S3 bootloader
+
+The normal ChatG-PET USB profile intentionally has no serial console. A COM
+port appears only in the ROM bootloader:
+
+1. keep the application USB cable connected;
+2. hold **BOOT**;
+3. tap and release **RESET** while BOOT remains held;
+4. release **BOOT** after the Windows connection sound;
+5. press Enter in the installer.
+
+The flasher detects Espressif bootloader devices with USB ID `303A:1001`. If
+several Espressif boards are connected, run:
+
+```powershell
+FLASH_FIRMWARE.cmd -Port COM19
+```
+
+Replace `COM19` with the bootloader port shown by Windows Device Manager.
+
+## USB display driver
+
+The installer downloads the signed driver distributed by Espressif:
 [xfz1986 USB Graphic](https://dl.espressif.com/AE/esp-iot-solution/xfz1986_usb_graphic_250224_rc_sign.exe).
-Sur certaines installations de Windows 11, un pilote compatible peut déjà être
-présent; l’installateur ne le relance alors pas. Windows 10 demande généralement
-l’installation explicite.
+It requires a valid Authenticode signature and an expected signer before it
+requests administrator elevation. The currently distributed executable is
+signed by `Airspace Intelligent Technology (Changzhou) Co., Ltd.`.
 
-La version actuellement distribuée possède une signature Authenticode valide
-au nom de `Airspace Intelligent Technology (Changzhou) Co., Ltd.`.
+Some Windows 11 systems may already have a compatible driver. In that case the
+installer keeps it. Windows 10 commonly requires the explicit installation.
 
-## Choisir le son
+## Select audio devices
 
-Ouvrez **Paramètres > Système > Son**:
+Open **Settings > System > Sound**:
 
-1. Dans **Sortie**, sélectionnez `Speakers (... - Muse Radio)`.
-2. Dans **Entrée**, sélectionnez `Microphone (... - Muse Radio)`.
-3. Parlez devant la radio et vérifiez que le vumètre d’entrée bouge.
-4. Dans Codex Desktop, vérifiez que la dictée utilise ce microphone ou laissez
-   Muse Radio comme entrée Windows par défaut.
+1. Under **Output**, select `Speakers (... - Muse Radio)`.
+2. Under **Input**, select `Microphone (... - Muse Radio)`.
+3. Speak toward the radio and confirm the input meter moves.
+4. In Codex Desktop, select the same microphone if the app does not follow the
+   Windows default input.
 
-Une mise à jour du descripteur USB peut faire apparaître un nouveau numéro de
-périphérique. Dans ce cas, resélectionnez la nouvelle entrée Muse Radio dans
-Codex ou Audacity.
+A USB descriptor update can create a newly numbered Windows endpoint. Reselect
+the newest Muse Radio entry in Codex or Audacity if an application retained an
+older one.
 
-## Affichage
+## Configure the display
 
-Dans **Paramètres > Système > Affichage**:
+Open **Settings > System > Display**:
 
-- choisissez **Étendre ces affichages**;
-- conservez l’écran Muse en 320 x 240, paysage;
-- placez son rectangle à côté de l’écran principal.
+- select **Extend these displays**;
+- keep the Muse display at 320 x 240 in landscape orientation;
+- place its rectangle next to the primary display.
 
-Le bridge trouve automatiquement le petit écran secondaire. Il lit localement
-l’animation et le texte visible du compagnon Codex installé; ces ressources ne
-sont pas copiées dans ce dépôt.
+The bridge automatically finds the small secondary display. It reads the pet
+animation and visible activity text from the locally installed Codex Desktop
+application. OpenAI assets are not copied into this repository.
 
-## Démarrage suivant
+## Daily startup
 
-Après un redémarrage de Windows, ouvrez Codex Desktop, puis double-cliquez sur
-**Start ChatG-PET Muse** sur le Bureau. Le bridge écrit ses journaux dans:
+After a Windows restart:
+
+1. connect the Muse Radio;
+2. open Codex Desktop;
+3. double-click **Start ChatG-PET Muse** on the Desktop.
+
+The bridge runs in the background and writes logs to:
 
 - `tools/codex_muse_bridge/bridge.log`;
 - `tools/codex_muse_bridge/bridge-error.log`.
 
-Pour réinstaller uniquement le firmware, utilisez `FLASH_FIRMWARE.cmd`. Pour
-contrôler l’installation, utilisez `DIAGNOSTIC.cmd`.
+Use `FLASH_FIRMWARE.cmd` to update only the firmware and `DIAGNOSTIC.cmd` to
+check the complete installation.
+
+## Installer options
+
+```powershell
+INSTALL_WINDOWS.cmd -SkipFlash
+INSTALL_WINDOWS.cmd -SkipDriver
+INSTALL_WINDOWS.cmd -SkipFlash -SkipDriver -NoShortcut
+```
+
+These options preserve the firmware, preserve the display driver, or install
+only the bridge without creating a Desktop shortcut.

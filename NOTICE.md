@@ -1,22 +1,20 @@
-# Attributions
+# Attribution
 
-ChatG-PET Muse est dérivé du travail Muse Radio publié dans
-[RASPIAUDIO/MuseRadio-DEMO](https://github.com/RASPIAUDIO/MuseRadio-DEMO) et
-utilise les conventions matérielles de
+ChatG-PET Muse is derived from Muse Radio work published in
+[RASPIAUDIO/MuseRadio-DEMO](https://github.com/RASPIAUDIO/MuseRadio-DEMO) and
+uses the hardware conventions from
 [RASPIAUDIO/Muse_library](https://github.com/RASPIAUDIO/Muse_library).
 
-Le périphérique d’écran USB et son pilote Windows suivent l’exemple USB Extend
-Screen d’Espressif. Le pilote binaire n’est pas redistribué ici; l’installateur
-télécharge la version signée depuis le serveur Espressif.
+The USB display device and Windows driver path follow Espressif's USB Extend
+Screen example. The driver binary is not redistributed in this repository; the
+installer downloads the signed version from Espressif's server.
 
-Le comportement push-to-talk du bridge s’appuie sur le modèle appui/relâchement
-documenté par [OpenMicro](https://github.com/stephenleo/OpenMicro) et confirmé
-par le projet
+The bridge's push-to-talk behavior follows the press/release model documented
+by [OpenMicro](https://github.com/stephenleo/OpenMicro) and confirmed by
 [codex-micro-stream-deck-emulator](https://github.com/mpociot/codex-micro-stream-deck-emulator).
 
-L’image du compagnon Codex et les ressources OpenAI ne sont pas incluses dans
-ce dépôt. Le bridge les lit localement depuis l’application Codex Desktop déjà
-installée.
+The Codex pet image and OpenAI resources are not included in this repository.
+The bridge reads them locally from the installed Codex Desktop application.
 
-Les bibliothèques tierces conservées dans `libraries/` et `components/` restent
-soumises à leurs licences et avis respectifs.
+Third-party libraries retained under `libraries/` and `components/` remain
+subject to their respective licenses and notices.
