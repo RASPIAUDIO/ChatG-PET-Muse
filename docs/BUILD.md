@@ -13,8 +13,10 @@ Sous Windows, double-cliquez sur `BUILD_FIRMWARE.cmd`. Le script:
 4. copie l’image complète dans `firmware/chatg-pet-muse.factory.bin`;
 5. recalcule `firmware/chatg-pet-muse.factory.sha256`.
 
-La première compilation télécharge le framework et peut prendre plusieurs
-minutes.
+La première compilation télécharge le framework et compile l’ensemble hybride
+Arduino + ESP-IDF. Selon la machine et l’analyse antivirus Windows, elle peut
+prendre de trente minutes à plusieurs heures. Les compilations suivantes
+réutilisent le cache `.pio` et sont beaucoup plus rapides.
 
 ## Commande PlatformIO
 

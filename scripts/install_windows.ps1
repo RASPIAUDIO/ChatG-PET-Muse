@@ -92,8 +92,8 @@ try {
                 throw "The downloaded display driver does not have a valid Windows signature. It was not started."
             }
             if (-not $signature.SignerCertificate -or
-                $signature.SignerCertificate.Subject -notmatch "Espressif") {
-                throw "The display driver signature is valid but is not attributed to Espressif. It was not started."
+                $signature.SignerCertificate.Subject -notmatch "(Espressif|Airspace Intelligent Technology)") {
+                throw "The display driver signature is valid but its signer is not on the expected allowlist. It was not started."
             }
             Write-Ok "Driver signature: $($signature.SignerCertificate.Subject)"
             Write-Host "Windows will request administrator permission for the driver installer."

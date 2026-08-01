@@ -87,5 +87,6 @@ plateforme. Les détails sont dans [`docs/BUILD.md`](docs/BUILD.md).
 - `scripts/`: installation, flash, démarrage, compilation et diagnostic.
 
 Le pilote d’écran n’est pas redistribué dans ce dépôt. L’installateur télécharge
-l’exécutable signé depuis Espressif et vérifie sa signature avant de le lancer.
+l’exécutable distribué par Espressif et vérifie sa signature Authenticode avant
+de le lancer.
 Consultez [`NOTICE.md`](NOTICE.md) pour les attributions.

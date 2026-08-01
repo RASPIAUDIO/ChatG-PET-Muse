@@ -11,8 +11,8 @@ le pilote d’écran, les endpoints audio, le HID et le bridge.
 3. Dans les paramètres d’affichage, choisissez **Étendre ces affichages**.
 4. Débranchez puis rebranchez le câble applicatif.
 
-Le pilote est signé par Espressif. N’activez pas le mode de test de signature
-Windows pour cette version.
+Le pilote est distribué par Espressif et possède une signature Authenticode
+valide. N’activez pas le mode de test de signature Windows pour cette version.
 
 ## Le personnage ne bouge pas
 

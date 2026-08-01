@@ -29,11 +29,14 @@ utiliser l’image précompilée.
 8. L’installateur passe Windows en mode **Étendre ces affichages**, crée un
    raccourci sur le Bureau et démarre le bridge en arrière-plan.
 
-Le pilote signé utilisé est publié par Espressif:
+Le pilote signé utilisé est distribué par Espressif:
 [xfz1986 USB Graphic](https://dl.espressif.com/AE/esp-iot-solution/xfz1986_usb_graphic_250224_rc_sign.exe).
 Sur certaines installations de Windows 11, un pilote compatible peut déjà être
 présent; l’installateur ne le relance alors pas. Windows 10 demande généralement
 l’installation explicite.
+
+La version actuellement distribuée possède une signature Authenticode valide
+au nom de `Airspace Intelligent Technology (Changzhou) Co., Ltd.`.
 
 ## Choisir le son
 

@@ -7,7 +7,8 @@ This POC uses the Espressif USB extended screen driver path:
 - The vendor interface string is `esp32s3udisp0_R320x240_Ejpg4_Fps10_Bl64`.
 - Audio remains UAC speaker output at 44.1 kHz, 16-bit stereo.
 
-Use the Espressif signed installer first:
+Use the signed installer distributed by Espressif first. The current executable
+is Authenticode-signed by Airspace Intelligent Technology (Changzhou) Co., Ltd.:
 
 https://dl.espressif.com/AE/esp-iot-solution/xfz1986_usb_graphic_250224_rc_sign.exe
 
