@@ -1250,7 +1250,21 @@ void ES8388vol_Set(uint8_t volx)
   if (codecMutex) xSemaphoreTakeRecursive(codecMutex, portMAX_DELAY);
   if (volx > maxVol) volx = maxVol;
   const bool muted = (volx == 0);
-  const uint8_t codecVol = muted ? 0 : (uint8_t)(volx + 2);
+  const uint8_t codecVol = muted
+      ? 0
+      : (uint8_t)(((uint16_t)volx * 0x21U + (maxVol / 2U)) / maxVol);
+
+  // OUT1/OUT2 alone has a coarse low end. Blend in DAC attenuation over the
+  // first six steps so the encoder starts quietly without reducing full scale.
+  constexpr uint8_t lowVolumeSteps = 6;
+  constexpr uint8_t lowVolumeMaxDacAttenuation = 48; // 24 dB, 0.5 dB/register.
+  uint8_t dacAttenuation = 0;
+  if (!muted && volx < lowVolumeSteps) {
+    dacAttenuation = (uint8_t)(((uint16_t)(lowVolumeSteps - volx) *
+                                lowVolumeMaxDacAttenuation +
+                                (lowVolumeSteps / 2U)) /
+                               lowVolumeSteps);
+  }
 
   ES8388_Write_Reg(25, muted ? 0x04 : 0x00);
   audio.setVolume(maxVol);
@@ -1271,8 +1285,8 @@ void ES8388vol_Set(uint8_t volx)
     ES8388_Write_Reg(47, codecVol);
   }
   // RDAC/LDAC (digital)
-  ES8388_Write_Reg(26, 0x00);
-  ES8388_Write_Reg(27, 0x00);
+  ES8388_Write_Reg(26, dacAttenuation);
+  ES8388_Write_Reg(27, dacAttenuation);
   ES8388_Write_Reg(25, muted ? 0x04 : 0x00);
 
   if (codecMutex) xSemaphoreGiveRecursive(codecMutex);
@@ -3007,7 +3021,9 @@ static void handleUsbAudioEvent(UsbAudioEvent event, uint32_t value, const char*
         vol = newVol;
         V = vol * pos360 / maxVol;
         PV = V;
+#if !ENABLE_CODEX_MUSE
         volEncoder.setCount(V);
+#endif
         refreshVolume();
         usbAudioVolumeUpdateFromHost = false;
         scheduleVolumeSave();
@@ -3025,7 +3041,9 @@ static void handleUsbAudioEvent(UsbAudioEvent event, uint32_t value, const char*
         muteON = true;
         V = 0;
         PV = V;
+#if !ENABLE_CODEX_MUSE
         volEncoder.setCount(V);
+#endif
         refreshVolume();
         usbAudioVolumeUpdateFromHost = false;
         scheduleVolumeSave();
@@ -3038,7 +3056,9 @@ static void handleUsbAudioEvent(UsbAudioEvent event, uint32_t value, const char*
         muteON = false;
         V = vol * pos360 / maxVol;
         PV = V;
+#if !ENABLE_CODEX_MUSE
         volEncoder.setCount(V);
+#endif
         refreshVolume();
         usbAudioVolumeUpdateFromHost = false;
         scheduleVolumeSave();
@@ -4226,6 +4246,7 @@ constexpr uint8_t CODEX_KEY_F17 = 0x6C;
 constexpr uint8_t CODEX_KEY_F18 = 0x6D;
 constexpr uint8_t CODEX_KEY_F19 = 0x6E;
 constexpr uint8_t CODEX_KEY_F20 = 0x6F;
+constexpr uint8_t CODEX_STARTUP_VOLUME = 8;
 constexpr uint32_t CODEX_DEBOUNCE_MS = 35;
 constexpr uint32_t CODEX_PTT_RETRY_MS = 20;
 constexpr uint8_t CODEX_BUTTON_NONE = 0;
@@ -4413,14 +4434,14 @@ void codexMuseSetup()
   tft.init();
   codexMuseDrawStatus("Starting USB...");
 
-  vol = maxVol;
-  Pvol = maxVol;
+  vol = CODEX_STARTUP_VOLUME;
+  Pvol = CODEX_STARTUP_VOLUME;
   muteON = false;
   initAudioHardware();
   usbDisplayBegin(tft, handleUsbDisplayEvent);
   usbAudioBegin(audio, handleUsbAudioEvent);
   usbAudioSetMicNoiseGate(false);
-  usbAudioSetLocalVolume(maxVol, maxVol);
+  usbAudioSetLocalVolume(vol, maxVol);
   usbAudioSetLocalMute(false);
   codexMuseDrawStatus("Ready");
   debugPrintf("[codex] controls ready: volume encoder, chat encoder, 6 buttons\n");

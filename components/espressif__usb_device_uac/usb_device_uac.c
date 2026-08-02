@@ -325,8 +325,13 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
         mute[request->bChannelNumber] = ((audio_control_cur_1_t const *)buf)->bCur;
         TU_LOG1("Set %s channel %d mute: %d\r\n", is_speaker ? "speaker" : "microphone",
                 request->bChannelNumber, mute[request->bChannelNumber]);
-        if (is_speaker && s_uac_device->user_cfg.set_mute_cb) {
-            s_uac_device->user_cfg.set_mute_cb(mute[request->bChannelNumber], s_uac_device->user_cfg.cb_ctx);
+        if (is_speaker && request->bChannelNumber == 0) {
+            for (uint8_t channel = 1; channel <= SPEAK_CHANNEL_NUM; channel++) {
+                mute[channel] = mute[0];
+            }
+            if (s_uac_device->user_cfg.set_mute_cb) {
+                s_uac_device->user_cfg.set_mute_cb(mute[0], s_uac_device->user_cfg.cb_ctx);
+            }
         }
 
         return true;
@@ -340,11 +345,19 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
         volume_values[request->bChannelNumber] = requested_volume;
         const int volume_db = requested_volume / 256;
         if (is_microphone) update_mic_gains();
-        int volume = (volume_db + 50) * 2; // Map to range 0 to 100
         TU_LOG1("Set %s channel %d volume: %d dB\r\n", is_speaker ? "speaker" : "microphone",
                 request->bChannelNumber, volume_db);
-        if (is_speaker && s_uac_device->user_cfg.set_volume_cb) {
-            s_uac_device->user_cfg.set_volume_cb(volume, s_uac_device->user_cfg.cb_ctx);
+        if (is_speaker && request->bChannelNumber == 0) {
+            for (uint8_t channel = 1; channel <= SPEAK_CHANNEL_NUM; channel++) {
+                volume_values[channel] = requested_volume;
+            }
+            const int32_t range = max_volume - min_volume;
+            const int volume_percent = (int)(((int32_t)(requested_volume - min_volume) * 100 +
+                                              (range / 2)) /
+                                             range);
+            if (s_uac_device->user_cfg.set_volume_cb) {
+                s_uac_device->user_cfg.set_volume_cb(volume_percent, s_uac_device->user_cfg.cb_ctx);
+            }
         }
         return true;
     } else {
@@ -706,8 +719,10 @@ esp_err_t uac_device_send_hid_consumer_control(uint16_t usage)
     ESP_RETURN_ON_FALSE(s_uac_device != NULL, ESP_ERR_INVALID_STATE, TAG, "uac device not initialized");
     ESP_RETURN_ON_FALSE(tud_mounted(), ESP_ERR_INVALID_STATE, TAG, "usb not mounted");
 
-    for (uint8_t attempt = 0; attempt < 8 && !tud_hid_ready(); attempt++) {
-        vTaskDelay(pdMS_TO_TICKS(2));
+    TickType_t wait_ticks = pdMS_TO_TICKS(2);
+    if (wait_ticks == 0) wait_ticks = 1;
+    for (uint8_t attempt = 0; attempt < 25 && !tud_hid_ready(); attempt++) {
+        vTaskDelay(wait_ticks);
     }
     ESP_RETURN_ON_FALSE(tud_hid_ready(), ESP_ERR_TIMEOUT, TAG, "hid not ready");
 
@@ -715,13 +730,18 @@ esp_err_t uac_device_send_hid_consumer_control(uint16_t usage)
     ESP_RETURN_ON_FALSE(tud_hid_report(HID_REPORT_ID_CONSUMER_CONTROL, &key, sizeof(key)),
                         ESP_FAIL, TAG, "hid press failed");
 
-    for (uint8_t attempt = 0; attempt < 8 && !tud_hid_ready(); attempt++) {
-        vTaskDelay(pdMS_TO_TICKS(2));
+    for (uint8_t attempt = 0; attempt < 25 && !tud_hid_ready(); attempt++) {
+        vTaskDelay(wait_ticks);
     }
-    if (tud_hid_ready()) {
-        const uint16_t release = 0;
-        (void)tud_hid_report(HID_REPORT_ID_CONSUMER_CONTROL, &release, sizeof(release));
+    ESP_RETURN_ON_FALSE(tud_hid_ready(), ESP_ERR_TIMEOUT, TAG, "hid release not ready");
+
+    const uint16_t release = 0;
+    ESP_RETURN_ON_FALSE(tud_hid_report(HID_REPORT_ID_CONSUMER_CONTROL, &release, sizeof(release)),
+                        ESP_FAIL, TAG, "hid release failed");
+    for (uint8_t attempt = 0; attempt < 25 && !tud_hid_ready(); attempt++) {
+        vTaskDelay(wait_ticks);
     }
+    ESP_RETURN_ON_FALSE(tud_hid_ready(), ESP_ERR_TIMEOUT, TAG, "hid release incomplete");
 
     return ESP_OK;
 #else

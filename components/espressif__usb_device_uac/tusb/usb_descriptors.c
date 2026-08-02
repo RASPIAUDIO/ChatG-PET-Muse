@@ -45,7 +45,7 @@
 #define USB_DISPLAY_VENDOR_STR       "esp32s3udisp0_R320x240_Ejpg4_Fps10_Bl64"
 #define USB_DISPLAY_DISABLED_STR     "Muse Radio display disabled"
 #define USB_DISPLAY_PRODUCT_STR      "Muse Radio"
-#define USB_DISPLAY_SERIAL_STR       "MuseRadioDisplayM9"
+#define USB_DISPLAY_SERIAL_STR       "MuseRadioDisplayM10"
 
 __attribute__((weak)) bool muse_usb_display_profile_enabled(void)
 {
@@ -77,7 +77,7 @@ tusb_desc_device_t const desc_device = {
 #else
     .idProduct          = CONFIG_UAC_TUSB_PID,
 #endif
-    .bcdDevice          = 0x0105,
+    .bcdDevice          = 0x0106,
 
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
