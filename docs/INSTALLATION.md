@@ -84,9 +84,14 @@ Open **Settings > System > Display**:
 - keep the Muse display at 320 x 240 in landscape orientation;
 - place its rectangle next to the primary display.
 
-The bridge automatically finds the small secondary display. It reads the pet
-animation and visible activity text from the locally installed Codex Desktop
-application. OpenAI assets are not copied into this repository.
+The bridge automatically finds the small secondary display. It reads the
+selected pet asset from the locally installed Codex Desktop application and
+infers animation and visible activity text from local Codex task data. OpenAI
+assets are not copied into this repository.
+
+To show the pet only on the Muse, open **Codex Settings > Personalization >
+Pets** and click **Tuck Away Pet**. The Muse remains an extended 320 x 240
+Windows display; only the floating pet on the primary screen is hidden.
 
 ## Daily startup
 

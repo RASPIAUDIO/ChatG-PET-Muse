@@ -14,8 +14,13 @@ from codex_muse import (
     VK_OEM_6,
     VK_SHIFT,
     CodexOverlayMirror,
+    CodexPetSelection,
     CodexSessionState,
+    Monitor,
     bubble_crop_for_overlay,
+    choose_monitor,
+    find_muse_monitor,
+    parse_args,
     pet_blue_bbox,
     pet_color_bbox,
     read_codex_desktop_settings,
@@ -23,6 +28,71 @@ from codex_muse import (
     shortcut_key_events,
     visible_assistant_text,
 )
+
+
+class BridgeModeTests(unittest.TestCase):
+    def test_independent_rendering_is_the_default(self) -> None:
+        self.assertFalse(parse_args([]).overlay_mirror)
+        self.assertTrue(parse_args(["--overlay-mirror"]).overlay_mirror)
+        self.assertFalse(parse_args(["--no-overlay-mirror"]).overlay_mirror)
+
+    def test_independent_mode_follows_the_selected_pet(self) -> None:
+        codex = Image.new("RGBA", (192, 208), (60, 110, 220, 255))
+        hoots = Image.new("RGBA", (192, 208), (225, 105, 25, 255))
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.toml"
+            config.write_text(
+                '[desktop]\nselected-avatar-id = "codex"\n',
+                encoding="utf-8",
+            )
+            selection = CodexPetSelection(
+                {"codex": codex, "hoots": hoots},
+                config,
+                "codex",
+            )
+            self.assertIsNone(selection.poll(force=True))
+
+            config.write_text(
+                '[desktop]\nselected-avatar-id = "hoots"\n',
+                encoding="utf-8",
+            )
+            selected = selection.poll(force=True)
+
+            self.assertIsNotNone(selected)
+            self.assertEqual(selected[0], "hoots")
+            self.assertIs(selected[1], hoots)
+
+
+class MonitorSelectionTests(unittest.TestCase):
+    def test_selects_exact_muse_display_over_other_secondary_monitors(self) -> None:
+        monitors = [
+            Monitor(0, r"\\.\DISPLAY1", 0, 0, 2560, 1440, True),
+            Monitor(1, r"\\.\DISPLAY2", 2560, 0, 1920, 1080, False),
+            Monitor(2, r"\\.\DISPLAY3", 4480, 0, 320, 240, False),
+        ]
+
+        self.assertEqual(find_muse_monitor(monitors), monitors[2])
+
+    def test_waits_instead_of_using_an_unrelated_secondary_monitor(self) -> None:
+        monitors = [
+            Monitor(0, r"\\.\DISPLAY1", 0, 0, 2560, 1440, True),
+            Monitor(1, r"\\.\DISPLAY2", 2560, 0, 1920, 1080, False),
+        ]
+
+        self.assertIsNone(choose_monitor(monitors, requested=None, preview=False))
+
+    def test_reconnects_by_size_if_windows_changes_the_display_name(self) -> None:
+        monitor = Monitor(1, r"\\.\DISPLAY4", 2560, 0, 320, 240, False)
+
+        self.assertEqual(
+            find_muse_monitor([monitor], preferred_name=r"\\.\DISPLAY2"),
+            monitor,
+        )
+
+    def test_explicit_missing_monitor_waits_for_reconnect(self) -> None:
+        primary = Monitor(0, r"\\.\DISPLAY1", 0, 0, 1920, 1080, True)
+
+        self.assertIsNone(choose_monitor([primary], requested=2, preview=False))
 
 
 class CodexSessionStateTests(unittest.TestCase):

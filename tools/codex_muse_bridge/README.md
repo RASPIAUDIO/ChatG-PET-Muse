@@ -13,17 +13,22 @@ is not copied into this repository.
 
 The first start creates a local Python environment and installs Pillow. The
 bridge automatically selects a secondary 320x240 monitor. Press `Esc` to close
-the pet window. By default, it mirrors the exact animation frame and activity
-bubble shown by the floating Codex pet on the main screen. Changing the pet in
-Codex settings updates the Muse automatically; the bridge watches Codex's local
-desktop setting and supports every built-in pet shipped with the installed app.
-If the floating pet window is unavailable, it falls back to activity inferred
-from the newest local Codex task and displays the latest visible assistant
-message in the bubble. Reasoning and tool output are never shown. Keep the
+the pet window. By default, it renders independently from the newest local Codex
+task and displays the latest visible assistant message in the bubble. This lets
+you use **Codex Settings > Personalization > Pets > Tuck Away Pet** so the pet
+appears only on the Muse display. Changing the selected pet in Codex settings
+still updates the Muse automatically; every built-in pet shipped with the
+installed app is supported. Reasoning and tool output are never shown. Keep the
 bridge open to use the Muse buttons with Codex. It captures private
 `F13` through `F20` signals, brings Codex Desktop to the
 foreground, and only then sends the real Codex shortcut. The reserved signals
 do nothing in other applications when the bridge is closed.
+
+The bridge can be started before the Muse is connected. If the application USB
+cable is unplugged, the bridge stays running and hides its window instead of
+letting Windows move or resize it on the primary display. After reconnection it
+automatically finds the Muse again and restores the window at exactly 320x240;
+there is no need to restart the bridge.
 
 To test without the Muse screen:
 
@@ -44,11 +49,15 @@ start_codex_muse.cmd --list-monitors
 start_codex_muse.cmd --monitor 1
 ```
 
-The optional `--state-file path.txt` argument disables live mirroring and reads
+Use `--overlay-mirror` only if you want to copy the exact visible floating pet
+and activity bubble from the primary screen. That mode requires the Codex pet
+window to remain open on the primary screen.
+
+The optional `--state-file path.txt` argument disables automatic activity and reads
 `idle`, `running`, `waiting`, `review`, `failed`, or `waving` from a text file.
-Use `--no-auto-state` to keep a fixed `--state`, or `--no-overlay-mirror` to use
-task-log detection without mirroring. In preview mode with mirroring disabled,
-keys `1` to `5` select test states for five seconds.
+Use `--no-auto-state` to keep a fixed `--state`. The legacy
+`--no-overlay-mirror` option explicitly selects the default independent mode.
+In preview mode, keys `1` to `5` select test states for five seconds.
 
 ## Muse controls
 

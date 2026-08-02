@@ -65,6 +65,10 @@ CODEX_BUBBLE_OUTPUT_SIZE = (304, 60)
 CODEX_PET_WITH_BUBBLE_MAX_SIZE = (170, 178)
 CODEX_BUBBLE_FONT_SIZE = 13
 CODEX_BUBBLE_MAX_LINES = 3
+MUSE_DISPLAY_WIDTH = 320
+MUSE_DISPLAY_HEIGHT = 240
+MONITOR_POLL_MS = 500
+MONITOR_REPOSITION_DELAY_MS = 150
 
 MOD_ALT = 0x0001
 MOD_CONTROL = 0x0002
@@ -760,6 +764,39 @@ def read_codex_desktop_settings(config_path: Path) -> tuple[str | None, int]:
     return avatar_id, max(80, min(224, round(pet_size)))
 
 
+class CodexPetSelection:
+    """Watch the Codex desktop setting while rendering without its pet window."""
+
+    def __init__(
+        self,
+        sheets: dict[str, Image.Image],
+        config_path: Path,
+        active_avatar_id: str,
+    ):
+        self.sheets = sheets
+        self.config_path = config_path
+        self.active_avatar_id = active_avatar_id
+        self.config_mtime_ns: int | None = None
+
+    def poll(self, force: bool = False) -> tuple[str, Image.Image] | None:
+        try:
+            mtime_ns = self.config_path.stat().st_mtime_ns
+        except OSError:
+            return None
+        if not force and mtime_ns == self.config_mtime_ns:
+            return None
+        self.config_mtime_ns = mtime_ns
+
+        avatar_id, _pet_width = read_codex_desktop_settings(self.config_path)
+        if avatar_id is None or avatar_id == self.active_avatar_id:
+            return None
+        sheet = self.sheets.get(avatar_id)
+        if sheet is None:
+            return None
+        self.active_avatar_id = avatar_id
+        return avatar_id, sheet
+
+
 def bubble_crop_for_overlay(
     capture: Image.Image,
     capture_offset: tuple[int, int],
@@ -1192,22 +1229,63 @@ class CodexOverlayMirror:
         return self.last_frame
 
 
-def choose_monitor(monitors: list[Monitor], requested: int | None, preview: bool) -> Monitor:
+def find_muse_monitor(
+    monitors: list[Monitor],
+    requested: int | None = None,
+    preferred_name: str | None = None,
+) -> Monitor | None:
+    """Find the Muse display without falling back to an unrelated monitor."""
+    if preferred_name:
+        named = next(
+            (monitor for monitor in monitors if monitor.name == preferred_name),
+            None,
+        )
+        if named is not None:
+            return named
+
+        # Windows can assign a new display name after a driver reconnect.
+        exact = [
+            monitor
+            for monitor in monitors
+            if not monitor.primary
+            and (monitor.width, monitor.height)
+            == (MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT)
+        ]
+        return exact[0] if exact else None
+
     if requested is not None:
-        try:
-            return next(monitor for monitor in monitors if monitor.index == requested)
-        except StopIteration as error:
-            raise ValueError(f"Monitor {requested} does not exist") from error
+        return next(
+            (monitor for monitor in monitors if monitor.index == requested),
+            None,
+        )
+
+    exact = [
+        monitor
+        for monitor in monitors
+        if not monitor.primary
+        and (monitor.width, monitor.height)
+        == (MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT)
+    ]
+    return exact[0] if exact else None
+
+
+def choose_monitor(
+    monitors: list[Monitor], requested: int | None, preview: bool
+) -> Monitor | None:
     if not preview:
-        exact = [monitor for monitor in monitors if not monitor.primary and (monitor.width, monitor.height) == (320, 240)]
-        if exact:
-            return exact[0]
-        secondary = [monitor for monitor in monitors if not monitor.primary]
-        if secondary:
-            return min(secondary, key=lambda monitor: abs(monitor.width - 320) + abs(monitor.height - 240))
-        raise RuntimeError("No secondary monitor found. Install the Muse USB display driver or use --preview.")
+        return find_muse_monitor(monitors, requested=requested)
+    if not monitors:
+        return Monitor(0, "preview", 80, 80, MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT, True)
     primary = next((monitor for monitor in monitors if monitor.primary), monitors[0])
-    return Monitor(primary.index, "preview", primary.left + 80, primary.top + 80, 320, 240, True)
+    return Monitor(
+        primary.index,
+        "preview",
+        primary.left + 80,
+        primary.top + 80,
+        MUSE_DISPLAY_WIDTH,
+        MUSE_DISPLAY_HEIGHT,
+        True,
+    )
 
 
 class CodexSessionState:
@@ -1357,27 +1435,38 @@ class PetWindow:
     def __init__(
         self,
         sheet: Image.Image,
-        monitor: Monitor,
+        monitor: Monitor | None,
+        preview: bool,
+        requested_monitor: int | None,
         initial_state: str,
         state_file: Path | None,
         session_state: CodexSessionState | None,
         hotkeys: WindowsCodexHotkeys,
         overlay_mirror: CodexOverlayMirror | None,
+        pet_selection: CodexPetSelection | None,
     ):
         self.sheet = sheet
         self.monitor = monitor
+        self.preview = preview
+        self.requested_monitor = requested_monitor
+        self.preferred_monitor_name = monitor.name if monitor and not preview else None
+        self.display_connected = monitor is not None
+        self.monitor_error_reported = False
         self.state = initial_state
         self.state_file = state_file
         self.session_state = session_state
         self.hotkeys = hotkeys
         self.overlay_mirror = overlay_mirror
+        self.pet_selection = pet_selection
         self.manual_until = 0.0
         self.frame_index = 0
         self.root = tk.Tk()
+        self.root.withdraw()
         self.root.title("Codex Muse Pet")
         self.root.configure(background="#0d1117")
-        self.root.geometry(f"320x240{monitor.left:+d}{monitor.top:+d}")
         self.root.resizable(False, False)
+        self.root.minsize(MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT)
+        self.root.maxsize(MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT)
         self.root.overrideredirect(True)
         self.root.attributes("-topmost", True)
         self.root.configure(cursor="none")
@@ -1391,6 +1480,90 @@ class PetWindow:
         self.root.bind("3", lambda _event: self.set_state("waiting", manual=True))
         self.root.bind("4", lambda _event: self.set_state("review", manual=True))
         self.root.bind("5", lambda _event: self.set_state("failed", manual=True))
+        if monitor is not None:
+            self.attach_monitor(monitor, announce=False)
+
+    @staticmethod
+    def monitor_geometry(monitor: Monitor) -> str:
+        return (
+            f"{MUSE_DISPLAY_WIDTH}x{MUSE_DISPLAY_HEIGHT}"
+            f"{monitor.left:+d}{monitor.top:+d}"
+        )
+
+    def enforce_monitor_geometry(self, expected_name: str) -> None:
+        monitor = self.monitor
+        if (
+            not self.display_connected
+            or monitor is None
+            or monitor.name != expected_name
+        ):
+            return
+        self.root.geometry(self.monitor_geometry(monitor))
+        self.root.attributes("-topmost", True)
+        self.root.lift()
+
+    def attach_monitor(self, monitor: Monitor, announce: bool) -> None:
+        was_connected = self.display_connected
+        self.monitor = monitor
+        self.display_connected = True
+        if not self.preview:
+            self.preferred_monitor_name = monitor.name
+        geometry = self.monitor_geometry(monitor)
+        self.root.geometry(geometry)
+        self.root.deiconify()
+        self.root.overrideredirect(True)
+        self.root.attributes("-topmost", True)
+        self.root.geometry(geometry)
+        self.root.lift()
+        self.root.after(
+            MONITOR_REPOSITION_DELAY_MS,
+            lambda name=monitor.name: self.enforce_monitor_geometry(name),
+        )
+        if announce or not was_connected:
+            print(
+                f"Muse display connected: {monitor.name} "
+                f"at {monitor.left},{monitor.top} ({MUSE_DISPLAY_WIDTH}x{MUSE_DISPLAY_HEIGHT})",
+                flush=True,
+            )
+
+    def detach_monitor(self) -> None:
+        if self.display_connected:
+            print("Muse display disconnected; waiting for reconnect", flush=True)
+        self.display_connected = False
+        self.monitor = None
+        self.root.withdraw()
+
+    def poll_monitor(self) -> None:
+        if self.preview:
+            return
+        try:
+            monitors = enumerate_monitors()
+            self.monitor_error_reported = False
+        except OSError as error:
+            if not self.monitor_error_reported:
+                print(f"Monitor enumeration failed: {error}", flush=True)
+                self.monitor_error_reported = True
+            self.root.after(MONITOR_POLL_MS, self.poll_monitor)
+            return
+
+        monitor = find_muse_monitor(
+            monitors,
+            requested=self.requested_monitor,
+            preferred_name=self.preferred_monitor_name,
+        )
+        if monitor is None:
+            self.detach_monitor()
+        else:
+            geometry_changed = self.monitor != monitor
+            window_changed = (
+                self.root.winfo_width() != MUSE_DISPLAY_WIDTH
+                or self.root.winfo_height() != MUSE_DISPLAY_HEIGHT
+                or self.root.winfo_x() != monitor.left
+                or self.root.winfo_y() != monitor.top
+            )
+            if not self.display_connected or geometry_changed or window_changed:
+                self.attach_monitor(monitor, announce=not self.display_connected)
+        self.root.after(MONITOR_POLL_MS, self.poll_monitor)
 
     def set_state(self, state: str, manual: bool = False) -> None:
         if manual:
@@ -1401,6 +1574,12 @@ class PetWindow:
             self.frame_index = 0
 
     def poll_state(self) -> None:
+        if self.pet_selection:
+            selected = self.pet_selection.poll()
+            if selected is not None:
+                avatar_id, self.sheet = selected
+                self.frame_index = 0
+                print(f"Codex pet selected: {avatar_id}", flush=True)
         if self.state_file and self.state_file.is_file():
             try:
                 self.set_state(self.state_file.read_text(encoding="utf-8").strip().lower())
@@ -1457,10 +1636,12 @@ class PetWindow:
         self.animate()
         self.poll_state()
         self.poll_hotkeys()
+        if not self.preview:
+            self.poll_monitor()
         self.root.mainloop()
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app-asar", type=Path, help="Path to Codex app.asar")
     parser.add_argument("--monitor", type=int, help="Windows monitor index")
@@ -1469,10 +1650,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--state", choices=sorted(ANIMATIONS), default="idle")
     parser.add_argument("--state-file", type=Path, help="Optional text file containing the current animation state")
     parser.add_argument("--no-auto-state", action="store_true", help="Do not follow local Codex session activity")
-    parser.add_argument(
-        "--no-overlay-mirror",
+    mirror_group = parser.add_mutually_exclusive_group()
+    mirror_group.add_argument(
+        "--overlay-mirror",
         action="store_true",
-        help="Infer pet activity from session logs instead of mirroring the live Codex pet",
+        help="Mirror the visible Codex pet window instead of rendering independently",
+    )
+    mirror_group.add_argument(
+        "--no-overlay-mirror",
+        dest="overlay_mirror",
+        action="store_false",
+        help="Render independently from task logs (the default)",
     )
     parser.add_argument("--sessions-root", type=Path, help="Override the Codex sessions directory")
     parser.add_argument(
@@ -1480,7 +1668,8 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Log Muse hotkeys without activating Codex or sending its shortcut",
     )
-    return parser.parse_args()
+    parser.set_defaults(overlay_mirror=False)
+    return parser.parse_args(argv)
 
 
 def main() -> int:
@@ -1497,12 +1686,18 @@ def main() -> int:
 
     archive = locate_codex_asar(args.app_asar)
     sheets = load_codex_sprites(archive)
-    selected_avatar_id, _pet_width = read_codex_desktop_settings(
-        Path.home() / ".codex" / "config.toml"
-    )
+    config_path = Path.home() / ".codex" / "config.toml"
+    selected_avatar_id, _pet_width = read_codex_desktop_settings(config_path)
     sheet = sheets.get(selected_avatar_id or "codex", sheets["codex"])
     monitor = choose_monitor(monitors, args.monitor, args.preview)
-    print(f"Using monitor {monitor.index}: {monitor.name} at {monitor.left},{monitor.top}")
+    if monitor is None:
+        requested = f" {args.monitor}" if args.monitor is not None else ""
+        print(
+            f"Muse monitor{requested} is not connected; waiting for a 320x240 display",
+            flush=True,
+        )
+    else:
+        print(f"Using monitor {monitor.index}: {monitor.name} at {monitor.left},{monitor.top}")
     sessions_root = args.sessions_root or Path.home() / ".codex" / "sessions"
     session_state = None if args.no_auto_state or args.state_file else CodexSessionState(sessions_root)
     if session_state:
@@ -1510,17 +1705,25 @@ def main() -> int:
     hotkeys = WindowsCodexHotkeys(dry_run=args.dry_run_actions)
     overlay_mirror = (
         None
-        if args.no_overlay_mirror or args.state_file or args.no_auto_state
+        if not args.overlay_mirror or args.state_file or args.no_auto_state
         else CodexOverlayMirror(sheets)
+    )
+    pet_selection = (
+        CodexPetSelection(sheets, config_path, selected_avatar_id or "codex")
+        if overlay_mirror is None
+        else None
     )
     PetWindow(
         sheet,
         monitor,
+        args.preview,
+        args.monitor,
         args.state,
         args.state_file,
         session_state,
         hotkeys,
         overlay_mirror,
+        pet_selection,
     ).run()
     return 0
 

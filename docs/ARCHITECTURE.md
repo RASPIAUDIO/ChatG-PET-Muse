@@ -70,11 +70,15 @@ simultaneous display updates, playback, and capture.
 `tools/codex_muse_bridge/codex_muse.py`:
 
 - discovers the secondary 320 x 240 monitor;
+- polls the Windows display topology, hides the rendering window while the Muse
+  is disconnected, and restores an exact 320 x 240 borderless window after a
+  hot-plug event;
 - loads every built-in pet from the locally installed Codex application;
-- follows `desktop.selected-avatar-id` in `~/.codex/config.toml` and mirrors the
-  selected pet plus its visible activity bubble;
-- falls back to local Codex task state when direct overlay capture is not
-  available;
+- follows `desktop.selected-avatar-id` in `~/.codex/config.toml` while rendering
+  independently from the optional Codex floating pet window;
+- derives animation state and visible activity text from local Codex task data;
+- optionally mirrors the visible floating pet and bubble with
+  `--overlay-mirror`;
 - listens for F13-F20 without letting those private keys act in other apps;
 - focuses Codex and emits the mapped shortcut;
 - holds and releases `Ctrl+Shift+D` for physical PTT.

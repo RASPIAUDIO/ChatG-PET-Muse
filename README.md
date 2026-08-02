@@ -26,6 +26,8 @@ the display driver.
    output and input.
 7. Open Codex Desktop, then use the **Start ChatG-PET Muse** shortcut created
    on the Desktop.
+8. To keep the pet only on the Muse, open **Codex Settings > Personalization >
+   Pets** and click **Tuck Away Pet**.
 
 The installer uses the checksummed factory image in
 [`firmware/chatg-pet-muse.factory.bin`](firmware/chatg-pet-muse.factory.bin).
@@ -58,6 +60,10 @@ The Windows bridge must be running for the display and Codex actions. Start it
 with the Desktop shortcut or `START_CHATG_PET.cmd`. The volume encoder uses
 standard USB media keys and continues to control Windows volume without the
 bridge.
+
+The Muse remains a standard 320 x 240 extended Windows display even when the
+Codex pet is tucked away on the primary screen. The bridge renders the selected
+pet independently on that secondary display.
 
 For dictation, wait until Codex is ready, hold the Volume encoder while
 speaking, then release it. The bridge holds `Ctrl+Shift+D` for exactly the
