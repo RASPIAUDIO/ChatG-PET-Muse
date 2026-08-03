@@ -1,5 +1,6 @@
 #include "UsbAudioService.h"
 #include "AudioModeController.h"
+#include "MuseVolumeCurve.h"
 
 #ifndef ENABLE_USB_AUDIO
 #define ENABLE_USB_AUDIO 0
@@ -51,6 +52,10 @@ constexpr BaseType_t EVENT_TASK_CORE = 1;
 constexpr uint16_t HID_USAGE_CONSUMER_VOLUME_INCREMENT = 0x00E9;
 constexpr uint16_t HID_USAGE_CONSUMER_VOLUME_DECREMENT = 0x00EA;
 constexpr uint16_t HID_USAGE_CONSUMER_MUTE = 0x00E2;
+static_assert(muse_volume::kMinDbQ8 == UAC_SPEAKER_VOLUME_MIN_DB_Q8);
+static_assert(muse_volume::kMaxDbQ8 == UAC_SPEAKER_VOLUME_MAX_DB_Q8);
+static_assert(muse_volume::kResolutionDbQ8 == UAC_SPEAKER_VOLUME_RES_DB_Q8);
+static_assert(muse_volume::kSilenceDbQ8 == UAC_VOLUME_SILENCE_DB_Q8);
 
 struct PcmBlockRef {
   uint16_t index;
@@ -59,7 +64,7 @@ struct PcmBlockRef {
 
 struct QueuedEvent {
   UsbAudioEvent event;
-  uint32_t value;
+  int32_t value;
   char text[40];
 };
 
@@ -88,7 +93,8 @@ std::atomic<uint32_t> s_micCapturePeakRight(0);
 std::atomic<uint32_t> s_micShortReads(0);
 std::atomic<uint32_t> s_micGateFrames(0);
 std::atomic<uint32_t> s_i2sWriteMaxUs(0);
-std::atomic<uint32_t> s_hostVolume(100);
+std::atomic<int32_t> s_hostVolumeDbQ8(0);
+std::atomic<bool> s_hostMuted(false);
 std::atomic<bool> s_micNoiseGateEnabled(false);
 std::atomic<uint32_t> s_micNoiseGateOpenThreshold(500);
 std::atomic<uint32_t> s_micNoiseGateCloseThreshold(220);
@@ -151,7 +157,7 @@ bool startEventTask()
   return true;
 }
 
-void emit(UsbAudioEvent event, uint32_t value = 0, const char* text = nullptr)
+void emit(UsbAudioEvent event, int32_t value = 0, const char* text = nullptr)
 {
   QueuedEvent item = {};
   item.event = event;
@@ -655,16 +661,16 @@ esp_err_t uacInputCb(uint8_t* buf, size_t len, size_t* bytesRead, void*)
 
 void uacSetMuteCb(uint32_t mute, void*)
 {
+  s_hostMuted = mute != 0;
   debugPrintf("[usb-audio] mute=%lu\n", (unsigned long)mute);
   emit(UsbAudioEvent::Mute, mute ? 1 : 0, nullptr);
 }
 
-void uacSetVolumeCb(uint32_t volume, void*)
+void uacSetVolumeCb(int16_t volumeDbQ8, void*)
 {
-  if (volume > 100) volume = 100;
-  s_hostVolume = volume;
-  debugPrintf("[usb-audio] volume=%lu\n", (unsigned long)volume);
-  emit(UsbAudioEvent::Volume, volume, nullptr);
+  s_hostVolumeDbQ8 = volumeDbQ8;
+  debugPrintf("[usb-audio] volume_db_q8=%d\n", (int)volumeDbQ8);
+  emit(UsbAudioEvent::Volume, volumeDbQ8, nullptr);
 }
 
 void monitorTask(void*)
@@ -701,7 +707,7 @@ void monitorTask(void*)
       const uint32_t i2sMaxUs = s_i2sWriteMaxUs.exchange(0);
       const uint32_t micGateFrames = s_micGateFrames.load();
       lastLogMs = nowMs;
-      debugPrintf("[usb-audio] stats uac=%u +%u mic=%u +%u captured=%u +%u cap_drop=%u +%u cap_empty=%u +%u peak_l=%u peak_r=%u mic_short=%u mic_gate_frames=%u +%u buffer=%ums dropped=%u +%u underruns=%u +%u i2s_max_us=%u volume=%u fill=%u free=%u\n",
+      debugPrintf("[usb-audio] stats uac=%u +%u mic=%u +%u captured=%u +%u cap_drop=%u +%u cap_empty=%u +%u peak_l=%u peak_r=%u mic_short=%u mic_gate_frames=%u +%u buffer=%ums dropped=%u +%u underruns=%u +%u i2s_max_us=%u volume_db_q8=%ld fill=%u free=%u\n",
                    (unsigned)uacBytes,
                    (unsigned)(uacBytes - lastUacBytes),
                    (unsigned)micBytes,
@@ -723,7 +729,7 @@ void monitorTask(void*)
                   (unsigned)underruns,
                   (unsigned)(underruns - lastUnderruns),
                   (unsigned)i2sMaxUs,
-                  (unsigned)s_hostVolume.load(),
+                   (long)s_hostVolumeDbQ8.load(),
                   s_pcmFillQueue ? (unsigned)uxQueueMessagesWaiting(s_pcmFillQueue) : 0,
                   s_pcmFreeQueue ? (unsigned)uxQueueMessagesWaiting(s_pcmFreeQueue) : 0);
       lastUacBytes = uacBytes;
@@ -744,6 +750,12 @@ void usbAudioStartUsbDebugOnly()
 {
 #if ENABLE_USB_DEBUG_CDC
   uac_device_config_t config = {};
+  config.set_mute_cb = uacSetMuteCb;
+  config.set_volume_cb = uacSetVolumeCb;
+  config.initial_speaker_volume_db_q8 =
+      muse_volume::normalizeDbQ8(s_hostVolumeDbQ8.load());
+  config.initial_speaker_mute = s_hostMuted.load();
+  config.cb_ctx = nullptr;
   const esp_err_t err = uac_device_init(&config);
   if (err != ESP_OK) {
     debugPrintf("[usb-audio] early usb debug init failed err=%d\n", (int)err);
@@ -796,6 +808,9 @@ void usbAudioBegin(Audio& audio, UsbAudioEventHandler handler)
   config.input_cb = ENABLE_USB_MIC ? uacInputCb : nullptr;
   config.set_mute_cb = uacSetMuteCb;
   config.set_volume_cb = uacSetVolumeCb;
+  config.initial_speaker_volume_db_q8 =
+      muse_volume::normalizeDbQ8(s_hostVolumeDbQ8.load());
+  config.initial_speaker_mute = s_hostMuted.load();
   config.cb_ctx = nullptr;
 
   const esp_err_t err = uac_device_init(&config);
@@ -809,6 +824,11 @@ void usbAudioBegin(Audio& audio, UsbAudioEventHandler handler)
               s_deviceName.c_str(), (unsigned)SAMPLE_RATE, (unsigned)CHANNELS,
               ENABLE_USB_MIC ? (unsigned)CHANNELS : 0U);
   emit(UsbAudioEvent::Ready, 0, s_deviceName.c_str());
+  // The debug-only USB stack may have accepted host controls before the
+  // application handler existed. Replay the retained state before PCM starts;
+  // mute goes first so a muted host can never be briefly made audible.
+  emit(UsbAudioEvent::Mute, s_hostMuted.load() ? 1 : 0, nullptr);
+  emit(UsbAudioEvent::Volume, s_hostVolumeDbQ8.load(), nullptr);
 }
 
 bool usbAudioActive()
@@ -832,13 +852,11 @@ const char* usbAudioDeviceName()
   return s_deviceName.c_str();
 }
 
-void usbAudioSetLocalVolume(uint8_t volume, uint8_t maxVolume)
+void usbAudioSetLocalVolumeDbQ8(int16_t volumeDbQ8)
 {
-  if (maxVolume == 0) return;
-  uint32_t percent = ((uint32_t)volume * 100UL + (maxVolume / 2)) / maxVolume;
-  if (percent > 100) percent = 100;
-  s_hostVolume = percent;
-  const esp_err_t err = uac_device_set_volume_percent(percent);
+  volumeDbQ8 = muse_volume::normalizeDbQ8(volumeDbQ8);
+  s_hostVolumeDbQ8 = volumeDbQ8;
+  const esp_err_t err = uac_device_set_volume_db_q8(volumeDbQ8);
   if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
     debugPrintf("[usb-audio] local volume sync failed err=%d\n", (int)err);
   }
@@ -846,6 +864,7 @@ void usbAudioSetLocalVolume(uint8_t volume, uint8_t maxVolume)
 
 void usbAudioSetLocalMute(bool muted)
 {
+  s_hostMuted = muted;
   const esp_err_t err = uac_device_set_mute_state(muted);
   if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
     debugPrintf("[usb-audio] local mute sync failed err=%d\n", (int)err);
@@ -958,7 +977,7 @@ const char* usbAudioDeviceName()
   return s_deviceName.c_str();
 }
 
-void usbAudioSetLocalVolume(uint8_t, uint8_t) {}
+void usbAudioSetLocalVolumeDbQ8(int16_t) {}
 
 void usbAudioSetLocalMute(bool) {}
 

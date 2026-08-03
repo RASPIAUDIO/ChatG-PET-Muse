@@ -32,8 +32,8 @@ the display driver.
    output and input.
 7. Open Codex Desktop, then use the **Start ChatG-PET Muse** shortcut created
    on the Desktop.
-8. To keep the pet only on the Muse, open **Codex Settings > Personalization >
-   Pets** and click **Tuck Away Pet**.
+8. In Codex, choose **Wake Pet** if the pet is hidden. The bridge moves that
+   single native pet window to the Muse automatically.
 
 The installer uses the checksummed factory image in
 [`firmware/chatg-pet-muse.factory.bin`](firmware/chatg-pet-muse.factory.bin).
@@ -62,18 +62,35 @@ shortcuts, and GPIO assignments.
 
 ## Daily use
 
-The Windows bridge must be running for the display and Codex actions. Start it
-with the Desktop shortcut or `START_CHATG_PET.cmd`. The volume encoder uses
-standard USB media keys and continues to control Windows volume without the
-bridge.
+The installer registers the Windows bridge to start in the interactive desktop
+session at logon. The Desktop shortcut or `START_CHATG_PET.cmd` can repair or
+restart it. The volume encoder uses standard USB media keys and continues to
+control Windows volume without the bridge.
 
-The Muse remains a standard 320 x 240 extended Windows display even when the
-Codex pet is tucked away on the primary screen. The bridge renders the selected
-pet independently on that secondary display.
+The default `native` mode moves Codex's real floating pet window onto the
+standard 320 x 240 extended Muse display. It does not render a copy, so the
+pet, activity bubble, and Live Orb remain synchronized and no second pet stays
+on the PC. **Tuck Away Pet** hides that only window and intentionally leaves
+the Muse black; choose **Wake Pet** to bring it back.
+
+For the Muse layout, a native pet width of 136 px gives a larger character
+while leaving room for its activity bubble. The bridge reads Codex's official
+pet-size setting, centres it horizontally, and raises it by a net 26 px on the
+240 px display (a 15% lift with a 10 px visual correction). It does this without
+resizing or re-rendering the native surface.
 
 For dictation, wait until Codex is ready, hold the Volume encoder while
 speaking, then release it. The bridge holds `Ctrl+Shift+D` for exactly the
 physical press duration.
+
+On supported Windows 10 and Windows 11 systems, starting Muse push-to-talk or
+the Live voice conversation also pauses a playing Deezer media session. The
+bridge remembers the exact Windows media session it successfully paused and
+resumes it only after the last voice mode ends, and only if that same session
+is still paused. Already-paused or manually stopped media is never started.
+For Deezer in a browser, the bridge acts only when it is the sole non-Codex
+playing session; ambiguous browser playback is left untouched. Start with
+`--no-pause-media` to opt out.
 
 Run `DIAGNOSTIC.cmd` if the display, microphone, speakers, or controls do not
 work. Detailed checks are in [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md).

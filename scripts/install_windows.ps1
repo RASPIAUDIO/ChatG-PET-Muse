@@ -123,11 +123,9 @@ try {
         Write-Ok "Desktop shortcut created."
     }
 
-    if ($firmwarePresent) {
-        & (Join-Path $PSScriptRoot "start_bridge.ps1") -Quiet
-        if ($LASTEXITCODE -ne 0) { throw "The bridge could not be started." }
-        Write-Ok "ChatG-PET bridge started."
-    }
+    & (Join-Path $PSScriptRoot "start_bridge.ps1") -Quiet -Restart
+    if ($LASTEXITCODE -ne 0) { throw "The bridge could not be started." }
+    Write-Ok "ChatG-PET bridge autostart installed for the interactive Windows session."
 
     Write-Host "`nInstallation complete." -ForegroundColor Green
     Write-Host "In Windows Sound settings, select Muse Radio for both Output and Input."

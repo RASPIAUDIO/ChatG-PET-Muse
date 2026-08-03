@@ -16,15 +16,33 @@ signature. Do not enable Windows test-signing mode for this release.
 
 ## The pet does not move
 
-- open Codex Desktop and its pet on the primary display;
+- open Codex Desktop and choose **Wake Pet**;
 - run `START_CHATG_PET.cmd`;
+- inspect `tools/codex_muse_bridge/bridge-status.json`;
 - inspect `tools/codex_muse_bridge/bridge-error.log`;
 - keep only one bridge instance running.
 
-Preview the bridge without a Muse display:
+The native bridge reports an actionable `waiting_reason`:
+
+- `muse_missing`: reconnect the Muse and select **Extend these displays**;
+- `pet_hidden`: choose **Wake Pet** in Codex;
+- `codex_not_running`: start Codex, then wake the pet;
+- `relocating`: the window is being reacquired; restart the bridge if this
+  remains unchanged for more than 20 seconds. If
+  `native_overlay.reflow_timeout` is true, Codex accepted the move but did not
+  adapt its pet window to 320 x 240; update Codex or verify its native pet
+  layout. If `native_overlay.centering_timeout` is true, wake the pet and
+  restart Codex once so it can persist the 320 x 240 anchor; the bridge does not
+  edit that state file directly.
+
+If the pet and Live Orb are visible but static, enable Windows animation
+effects under Accessibility. Codex follows the reduced-motion preference;
+`DIAGNOSTIC.cmd` warns when those animations are disabled.
+
+Preview the historical independent renderer without a Muse display:
 
 ```powershell
-tools\codex_muse_bridge\start_codex_muse.cmd --preview
+tools\codex_muse_bridge\start_codex_muse.cmd --display-mode independent --preview
 ```
 
 Check monitor detection:
@@ -59,11 +77,27 @@ must come from the physical button edge.
 - use the dry-run preview to verify private F13-F20 reception:
 
   ```powershell
-  tools\codex_muse_bridge\start_codex_muse.cmd --preview --dry-run-actions
+  tools\codex_muse_bridge\start_codex_muse.cmd --display-mode independent --preview --dry-run-actions
   ```
 
 Volume rotation is a standard media control and should work even when the
 bridge is closed.
+
+## Deezer does not pause for dictation or Live
+
+- run `START_CHATG_PET.cmd` once after updating so the existing bridge
+  environment installs the WinRT media dependencies;
+- run `DIAGNOSTIC.cmd` and check that Windows media pause/resume support is
+  installed;
+- verify Deezer publishes a session in the Windows media overlay;
+- if Deezer runs in Chrome or Edge, close or pause other playing browser media.
+  Windows exposes the browser identity rather than the website, so the bridge
+  deliberately does nothing when several non-Codex sessions are ambiguous;
+- make sure the bridge was not launched with `--no-pause-media`.
+
+The bridge never resumes content that was already paused. It also leaves a
+session stopped if the user or player stopped it while dictation/Live was
+active.
 
 ## Flash cannot find a COM port
 
@@ -93,6 +127,7 @@ project folder, and run `INSTALL_WINDOWS.cmd` again.
 
 The background bridge logs are:
 
+- `tools/codex_muse_bridge/bridge-status.json`;
 - `tools/codex_muse_bridge/bridge.log`;
 - `tools/codex_muse_bridge/bridge-error.log`.
 

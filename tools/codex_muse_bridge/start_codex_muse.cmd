@@ -16,9 +16,9 @@ if not exist ".venv\Scripts\python.exe" (
   )
 )
 
-".venv\Scripts\python.exe" -c "import PIL" >nul 2>nul
+".venv\Scripts\python.exe" -c "import PIL; import winrt.windows.foundation; import winrt.windows.foundation.collections; import winrt.windows.media.control" >nul 2>nul
 if errorlevel 1 (
-  echo Installing the image dependency...
+  echo Installing the bridge dependencies...
   ".venv\Scripts\python.exe" -m pip install -r requirements.txt || goto :error
 )
 

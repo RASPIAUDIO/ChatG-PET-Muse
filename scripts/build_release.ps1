@@ -9,10 +9,30 @@ $environment = "chatg_pet_muse"
 
 try {
     Write-Step "Preparing PlatformIO"
-    $pio = Get-Command pio.exe -ErrorAction SilentlyContinue
-    if (-not $pio) { $pio = Get-Command platformio.exe -ErrorAction SilentlyContinue }
+    $pioPath = $null
+    $pioCandidates = @()
+    $pioCommand = Get-Command pio.exe -ErrorAction SilentlyContinue
+    if ($pioCommand) { $pioCandidates += $pioCommand.Source }
+    $platformioCommand = Get-Command platformio.exe -ErrorAction SilentlyContinue
+    if ($platformioCommand) { $pioCandidates += $platformioCommand.Source }
+    $userProfile = [Environment]::GetFolderPath("UserProfile")
+    $officialPio = Join-Path $userProfile ".platformio\penv\Scripts\platformio.exe"
+    if (Test-Path -LiteralPath $officialPio) { $pioCandidates += $officialPio }
 
-    if (-not $pio) {
+    foreach ($candidate in ($pioCandidates | Select-Object -Unique)) {
+        try {
+            $version = (& $candidate --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $version -match "\b6\.1\.19\b") {
+                $pioPath = $candidate
+                break
+            }
+        }
+        catch {
+            continue
+        }
+    }
+
+    if (-not $pioPath) {
         if (-not (Test-Path $buildPython)) {
             $python = Find-PythonLauncher
             if (-not $python) { throw "Python 3.9 or newer is required to install PlatformIO." }
@@ -30,8 +50,8 @@ try {
     Write-Step "Building $environment"
     Push-Location $repoRoot
     try {
-        if ($pio) {
-            Invoke-NativeCommand -FilePath $pio.Source -Arguments @("run", "-e", $environment) `
+        if ($pioPath) {
+            Invoke-NativeCommand -FilePath $pioPath -Arguments @("run", "-e", $environment) `
                 -FailureMessage "PlatformIO build failed."
         }
         else {

@@ -33,6 +33,10 @@ namespace {
 constexpr uint16_t DISPLAY_WIDTH = 320;
 constexpr uint16_t DISPLAY_HEIGHT = 240;
 constexpr uint32_t MIN_FRAME_INTERVAL_MS = 100;
+// Never let an active but chronically shallow USB audio buffer freeze the TFT.
+// Healthy audio still permits the full 10 fps; under pressure, one frame every
+// 500 ms keeps the pet/orb visibly alive while bounding JPEG/SPI work to 2 fps.
+constexpr uint32_t AUDIO_PRESSURE_FRAME_INTERVAL_MS = 500;
 constexpr uint32_t DISPLAY_KEEPALIVE_MS = 3000;
 constexpr uint32_t DISPLAY_INACTIVE_MS = 15000;
 constexpr size_t RX_CHUNK_BYTES = 64;
@@ -104,7 +108,7 @@ uint16_t s_lastFrameWidth = 0;
 uint16_t s_lastFrameHeight = 0;
 uint8_t s_lastFrameType = 0;
 uint32_t s_lastFrameId = 0;
-bool s_lastFrameValid = false;
+std::atomic<bool> s_lastFrameValid(false);
 bool s_replayingLastFrame = false;
 uint32_t s_decodeNonBlackPixels = 0;
 String s_deviceName;
@@ -218,7 +222,12 @@ bool rgb565FrameLooksBlank(const FrameSlot* slot)
 bool audioAllowsDisplayFrame()
 {
 #if ENABLE_USB_AUDIO
-  return !usbAudioActive() || usbAudioBufferHealthy();
+  if (!usbAudioActive() || usbAudioBufferHealthy()) return true;
+
+  const uint32_t lastDraw = s_lastDrawMs.load();
+  if (lastDraw == 0) return true;
+  return (int32_t)(millis() - lastDraw) >=
+         (int32_t)AUDIO_PRESSURE_FRAME_INTERVAL_MS;
 #else
   return true;
 #endif
@@ -440,7 +449,7 @@ bool renderFrameToTft(const FrameSlot* slot, bool* blank)
 
 bool replayLastFrame(const char* reason)
 {
-  if (!s_tft || !s_lastFrameValid || !s_lastFrameData || s_lastFrameLen == 0) {
+  if (!s_tft || !s_lastFrameValid.load() || !s_lastFrameData || s_lastFrameLen == 0) {
     return false;
   }
 
@@ -474,7 +483,7 @@ bool replayLastFrame(const char* reason)
 void keepDisplayAlive()
 {
   if (localUiOwnsDisplay()) return;
-  if (!s_active.load() || !s_lastFrameValid) return;
+  if (!s_active.load() || !s_lastFrameValid.load()) return;
   const uint32_t now = millis();
   const uint32_t lastDraw = s_lastDrawMs.load();
   const uint32_t lastKeepalive = s_lastKeepaliveMs.load();
@@ -510,7 +519,7 @@ void drawFrame(const FrameSlot* slot)
   bool blank = false;
   bool ok = renderFrameToTft(slot, &blank);
 
-  if (ok && blank && s_lastFrameValid && !s_replayingLastFrame) {
+  if (ok && blank && s_lastFrameValid.load() && !s_replayingLastFrame) {
     const uint32_t blankCount = s_blankFrames.fetch_add(1) + 1;
     if ((blankCount % 10) == 1) {
       Serial.printf("[usb-display] ignored blank frame count=%lu bytes=%lu\n",
@@ -692,6 +701,11 @@ bool usbDisplayActive()
   return s_active.load();
 }
 
+bool usbDisplayHasCachedFrame()
+{
+  return s_lastFrameValid.load();
+}
+
 void usbDisplaySetLocalUiOverride(bool enabled)
 {
   s_localUiOverride = enabled;
@@ -726,6 +740,11 @@ String s_deviceName;
 void usbDisplayBegin(TFT_eSPI&, UsbDisplayEventHandler) {}
 
 bool usbDisplayActive()
+{
+  return false;
+}
+
+bool usbDisplayHasCachedFrame()
 {
   return false;
 }
