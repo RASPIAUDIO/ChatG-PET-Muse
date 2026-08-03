@@ -11,6 +11,10 @@ Desktop:
 Everything uses the application USB cable. This firmware does not require
 Wi-Fi, a Wi-Fi password, or a web server.
 
+![Codex's native pet on the Muse Radio display](docs/images/codex-pet-on-muse.png)
+
+*Codex's native pet on the Muse Radio's 320 x 240 display.*
+
 ## Quick Windows installation
 
 Requirements: Windows 10 or Windows 11, Codex Desktop already installed, an
