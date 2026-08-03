@@ -15,6 +15,8 @@ Wi-Fi, a Wi-Fi password, or a web server.
 
 *Codex's native pet on the Muse Radio's 320 x 240 display.*
 
+**macOS support is on the way — as soon as I can get access to my wife's Mac.**
+
 ## Quick Windows installation
 
 Requirements: Windows 10 or Windows 11, Codex Desktop already installed, an
