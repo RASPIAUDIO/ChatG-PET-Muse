@@ -11,9 +11,9 @@ Desktop:
 Everything uses the application USB cable. This firmware does not require
 Wi-Fi, a Wi-Fi password, or a web server.
 
-![Codex's native pet on the Muse Radio display](docs/images/codex-pet-on-muse.png)
+[![Watch the ChatG-PET Muse demo on YouTube](docs/images/codex-pet-on-muse.png)](https://www.youtube.com/watch?v=q2AYM-JnCNc)
 
-*Codex's native pet on the Muse Radio's 320 x 240 display.*
+*▶ Click the photo to watch the ChatG-PET Muse demo on YouTube.*
 
 **macOS support is on the way — as soon as I can get access to my wife's Mac.**
 
