@@ -68,7 +68,7 @@ try {
         }
     }
     elseif ($firmwarePresent) {
-        Write-Ok "ChatG-PET Muse firmware is already connected."
+        Write-Ok "ChatPET firmware is already connected."
     }
     else {
         Write-Warn "Firmware flashing was skipped."
@@ -113,19 +113,36 @@ try {
 
     if (-not $NoShortcut) {
         $desktop = [Environment]::GetFolderPath("Desktop")
-        $shortcutPath = Join-Path $desktop "Start ChatG-PET Muse.lnk"
+        $legacyShortcutPath = Join-Path $desktop "Start ChatG-PET Muse.lnk"
         $shell = New-Object -ComObject WScript.Shell
+        if (Test-Path -LiteralPath $legacyShortcutPath) {
+            $legacyShortcut = $shell.CreateShortcut($legacyShortcutPath)
+            $expectedLegacyTarget = Join-Path $repoRoot "START_CHATG_PET.cmd"
+            if ([string]::Equals(
+                [string]$legacyShortcut.TargetPath,
+                $expectedLegacyTarget,
+                [StringComparison]::OrdinalIgnoreCase
+            )) {
+                Remove-Item -LiteralPath $legacyShortcutPath -Force
+                Write-Ok "Legacy Desktop shortcut removed."
+            }
+            else {
+                Write-Warn "A legacy shortcut from another checkout was left unchanged: $legacyShortcutPath"
+            }
+        }
+
+        $shortcutPath = Join-Path $desktop "Start ChatPET.lnk"
         $shortcut = $shell.CreateShortcut($shortcutPath)
-        $shortcut.TargetPath = Join-Path $repoRoot "START_CHATG_PET.cmd"
+        $shortcut.TargetPath = Join-Path $repoRoot "START_CHATPET.cmd"
         $shortcut.WorkingDirectory = $repoRoot
-        $shortcut.Description = "Start the ChatG-PET Muse Windows bridge"
+        $shortcut.Description = "Start the ChatPET Windows bridge"
         $shortcut.Save()
         Write-Ok "Desktop shortcut created."
     }
 
     & (Join-Path $PSScriptRoot "start_bridge.ps1") -Quiet -Restart
     if ($LASTEXITCODE -ne 0) { throw "The bridge could not be started." }
-    Write-Ok "ChatG-PET bridge autostart installed for the interactive Windows session."
+    Write-Ok "ChatPET bridge autostart installed for the interactive Windows session."
 
     Write-Host "`nInstallation complete." -ForegroundColor Green
     Write-Host "In Windows Sound settings, select Muse Radio for both Output and Input."

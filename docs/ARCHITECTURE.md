@@ -1,18 +1,18 @@
 # Architecture and technical handoff
 
 This document is the starting point for a developer or another coding agent
-continuing ChatG-PET Muse.
+continuing ChatPET.
 
 ## System overview
 
-ChatG-PET has two cooperating parts:
+ChatPET has two cooperating parts:
 
 1. ESP32-S3 firmware on the Muse Radio exposes one composite USB device.
 2. A local Windows Python bridge moves Codex Desktop's native floating pet
    window to the Muse screen and translates private Muse HID signals into Codex
    shortcuts.
 
-No Wi-Fi service participates in the ChatG-PET runtime.
+No Wi-Fi service participates in the ChatPET runtime.
 
 ## Composite USB profile
 
@@ -36,7 +36,7 @@ audio timing changes required by this project.
 ## Firmware entry path
 
 `platformio.ini` defines the only supported release environment:
-`chatg_pet_muse`. Its important flags are:
+`chatpet`. Its important flags are:
 
 - `ENABLE_CODEX_MUSE=1`;
 - `ENABLE_USB_DISPLAY=1`;
@@ -179,7 +179,7 @@ future controller implementation.
 copies `firmware.factory.bin`, and writes its SHA-256 file. A release is ready
 only when all of these pass:
 
-1. PlatformIO environment `chatg_pet_muse` builds successfully.
+1. PlatformIO environment `chatpet` builds successfully.
 2. esptool `image-info` recognizes an ESP32-S3 image with valid checksum/hash.
 3. `tools/codex_muse_bridge/test_codex_muse.py` passes.
 4. `DIAGNOSTIC.cmd` passes with a connected Muse Radio.

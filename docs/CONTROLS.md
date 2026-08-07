@@ -20,7 +20,7 @@ Muse button from acting in an unrelated application. The bridge receives the
 private signal, focuses Codex Desktop, and then emits the real shortcut.
 
 Volume rotation uses standard USB consumer media keys and works without the
-bridge. Every Codex-specific action requires `START_CHATG_PET.cmd` to be
+bridge. Every Codex-specific action requires `START_CHATPET.cmd` to be
 running.
 
 ## Push-to-talk behavior

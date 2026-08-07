@@ -2255,7 +2255,7 @@ void refreshVolume(void)
   bool useUsbHostGain = false;
 #if ENABLE_USB_AUDIO
 #if ENABLE_CODEX_MUSE
-  // ChatG-PET is a USB endpoint even before the first PCM packet arrives.
+  // ChatPET is a USB endpoint even before the first PCM packet arrives.
   useUsbHostGain = true;
 #else
   useUsbHostGain = audioModeAllows(AudioMode::UsbAudio) &&
@@ -4302,7 +4302,7 @@ void codexMuseDrawStatus(const char* action, bool success = true)
   tft.fillScreen(TFT_BLACK);
   tft.setTextDatum(TC_DATUM);
   tft.setTextColor(TFT_SKYBLUE, TFT_BLACK);
-  tft.drawString("CODEX MUSE", 160, 34, 4);
+  tft.drawString("CHATPET", 160, 34, 4);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawString("USB display + audio + mic", 160, 88, 2);
   tft.setTextColor(success ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);

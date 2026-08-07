@@ -12,7 +12,58 @@ $bridgeRoot = Join-Path $repoRoot "tools\codex_muse_bridge"
 $bridgeScript = Join-Path $bridgeRoot "codex_muse.py"
 $taskRunner = Join-Path $PSScriptRoot "run_bridge_task.ps1"
 $statusPath = Join-Path $bridgeRoot "bridge-status.json"
-$taskName = "ChatG-PET Muse Bridge"
+$taskName = "ChatPET Bridge"
+$legacyTaskNames = @("ChatG-PET Muse Bridge")
+
+function Remove-LegacyBridgeTasks {
+    $migrated = $false
+    foreach ($legacyTaskName in $legacyTaskNames) {
+        $legacyTask = Get-ScheduledTask -TaskPath "\" -TaskName $legacyTaskName -ErrorAction SilentlyContinue
+        if (-not $legacyTask) { continue }
+
+        $runnerName = Split-Path $taskRunner -Leaf
+        $legacyPrincipalId = [string]$legacyTask.Principal.UserId
+        $isCurrentUser =
+            [string]::Equals(
+                $legacyPrincipalId,
+                $userId,
+                [StringComparison]::OrdinalIgnoreCase
+            ) -or
+            [string]::Equals(
+                $legacyPrincipalId,
+                $userSid,
+                [StringComparison]::OrdinalIgnoreCase
+            )
+        $isInteractiveUserTask =
+            [string]$legacyTask.Principal.LogonType -eq "Interactive" -and
+            $isCurrentUser
+        $isLegacyBridge = $isInteractiveUserTask -and [bool](@($legacyTask.Actions | Where-Object {
+            $_.Execute -and
+            [IO.Path]::GetFileName([string]$_.Execute) -ieq "powershell.exe" -and
+            $_.Arguments -and
+            ([string]$_.Arguments).IndexOf(
+                $runnerName,
+                [StringComparison]::OrdinalIgnoreCase
+            ) -ge 0
+        }).Count)
+        if (-not $isLegacyBridge) {
+            throw "A scheduled task named '$legacyTaskName' exists but does not run the ChatPET bridge. It was left unchanged."
+        }
+
+        Disable-ScheduledTask -TaskPath "\" -TaskName $legacyTaskName -ErrorAction Stop | Out-Null
+        if ($legacyTask.State -eq "Running") {
+            Stop-ScheduledTask -TaskPath "\" -TaskName $legacyTaskName -ErrorAction Stop
+            for ($attempt = 0; $attempt -lt 20; $attempt++) {
+                Start-Sleep -Milliseconds 100
+                $legacyTask = Get-ScheduledTask -TaskPath "\" -TaskName $legacyTaskName -ErrorAction SilentlyContinue
+                if (-not $legacyTask -or $legacyTask.State -ne "Running") { break }
+            }
+        }
+        Unregister-ScheduledTask -TaskPath "\" -TaskName $legacyTaskName -Confirm:$false -ErrorAction Stop
+        $migrated = $true
+    }
+    return $migrated
+}
 
 function Read-BridgeStatus {
     if (-not (Test-Path -LiteralPath $statusPath)) { return $null }
@@ -132,7 +183,9 @@ try {
         throw "Bridge task runner is missing: $taskRunner"
     }
 
-    $userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $userId = $identity.Name
+    $userSid = $identity.User.Value
     $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
     $taskArguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
         '-WindowStyle Hidden -File "' + $taskRunner + '"'
@@ -151,30 +204,31 @@ try {
         -RestartCount 10 `
         -RestartInterval (New-TimeSpan -Minutes 1) `
         -StartWhenAvailable
-    Register-ScheduledTask -TaskName $taskName `
+    Register-ScheduledTask -TaskPath "\" -TaskName $taskName `
         -Action $action `
         -Trigger $trigger `
         -Principal $principal `
         -Settings $settings `
-        -Description "Move the native Codex pet to the ChatG-PET Muse display in the signed-in user's desktop session." `
+        -Description "Move the native Codex pet to the ChatPET display in the signed-in user's desktop session." `
         -Force | Out-Null
+    $legacyTaskMigrated = Remove-LegacyBridgeTasks
 
     $status = Read-BridgeStatus
     $healthy = Test-NativeStatusContract $status
-    if ($Restart -or -not $healthy) {
-        $task = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+    if ($Restart -or $legacyTaskMigrated -or -not $healthy) {
+        $task = Get-ScheduledTask -TaskPath "\" -TaskName $taskName -ErrorAction SilentlyContinue
         if ($task -and $task.State -eq "Running") {
-            Stop-ScheduledTask -TaskName $taskName
+            Stop-ScheduledTask -TaskPath "\" -TaskName $taskName
             for ($attempt = 0; $attempt -lt 20; $attempt++) {
                 Start-Sleep -Milliseconds 100
-                if ((Get-ScheduledTask -TaskName $taskName).State -ne "Running") { break }
+                if ((Get-ScheduledTask -TaskPath "\" -TaskName $taskName).State -ne "Running") { break }
             }
         }
         Stop-CheckoutBridgeProcesses
         if (Test-Path -LiteralPath $statusPath) {
             Remove-Item -LiteralPath $statusPath -Force
         }
-        Start-ScheduledTask -TaskName $taskName
+        Start-ScheduledTask -TaskPath "\" -TaskName $taskName
     }
 
     $deadline = [DateTime]::UtcNow.AddSeconds(20)
@@ -267,7 +321,7 @@ try {
         }
     }
 
-    $taskInfo = Get-ScheduledTaskInfo -TaskName $taskName -ErrorAction SilentlyContinue
+    $taskInfo = Get-ScheduledTaskInfo -TaskPath "\" -TaskName $taskName -ErrorAction SilentlyContinue
     $lastResult = if ($taskInfo) { $taskInfo.LastTaskResult } else { "unknown" }
     throw "The scheduled bridge did not publish a fresh status within 20 seconds (task result: $lastResult). See tools\codex_muse_bridge\bridge-error.log."
 }

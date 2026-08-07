@@ -25,7 +25,7 @@ the prebuilt firmware.
    current user with `winget`.
 6. It creates a private environment in `tools/codex_muse_bridge/.venv` and
    installs Pillow and the Windows media-session support there.
-7. If ChatG-PET firmware is not detected, follow the displayed BOOT/RESET
+7. If ChatPET firmware is not detected, follow the displayed BOOT/RESET
    instructions. The factory image is checked with SHA-256 before flashing.
 8. Accept the Windows administrator prompt for the USB display driver.
 9. The installer selects **Extend these displays**, creates a Desktop shortcut,
@@ -33,7 +33,7 @@ the prebuilt firmware.
 
 ## Enter the ESP32-S3 bootloader
 
-The normal ChatG-PET USB profile intentionally has no serial console. A COM
+The normal ChatPET USB profile intentionally has no serial console. A COM
 port appears only in the ROM bootloader:
 
 1. keep the application USB cable connected;
@@ -134,7 +134,7 @@ those two modes explicitly.
 
 ## Daily startup
 
-The installer creates a per-user scheduled task named **ChatG-PET Muse Bridge**.
+The installer creates a per-user scheduled task named **ChatPET Bridge**.
 It starts the bridge at logon with the interactive user token, waits if the Muse
 is disconnected, and automatically attaches when the 320 x 240 display appears.
 No manual launch is required after a Windows restart.
@@ -144,7 +144,7 @@ stops constraining the Codex window so it can return to the PC. Reconnecting the
 Muse recreates the background and transfers the visible native pet again. The
 same polling recovers automatically if Codex restarts or recreates its HWND.
 
-The **Start ChatG-PET Muse** Desktop shortcut remains available to repair the
+The **Start ChatPET** Desktop shortcut remains available to repair the
 task registration or restart a bridge whose heartbeat is stale. A bridge
 started from SSH or as a Windows service cannot render on the signed-in desktop;
 the shortcut and scheduled task deliberately route startup to that interactive

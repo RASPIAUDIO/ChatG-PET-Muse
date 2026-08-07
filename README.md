@@ -1,6 +1,6 @@
-# ChatG-PET Muse
+# ChatPET
 
-ChatG-PET turns a **Muse Radio** into a single USB peripheral for Codex
+ChatPET turns a **Muse Radio** into a single USB peripheral for Codex
 Desktop:
 
 - a 320 x 240 secondary display for the Codex pet and activity bubble;
@@ -30,13 +30,13 @@ the display driver.
 5. Accept the signed USB display driver installation.
 6. In **Windows Settings > System > Sound**, select `Muse Radio` for both
    output and input.
-7. Open Codex Desktop, then use the **Start ChatG-PET Muse** shortcut created
+7. Open Codex Desktop, then use the **Start ChatPET** shortcut created
    on the Desktop.
 8. In Codex, choose **Wake Pet** if the pet is hidden. The bridge moves that
    single native pet window to the Muse automatically.
 
 The installer uses the checksummed factory image in
-[`firmware/chatg-pet-muse.factory.bin`](firmware/chatg-pet-muse.factory.bin).
+[`firmware/chatpet.factory.bin`](firmware/chatpet.factory.bin).
 It does not require Git, Visual Studio Code, or PlatformIO. See
 [`docs/INSTALLATION.md`](docs/INSTALLATION.md) for the complete new-machine
 procedure.
@@ -63,7 +63,7 @@ shortcuts, and GPIO assignments.
 ## Daily use
 
 The installer registers the Windows bridge to start in the interactive desktop
-session at logon. The Desktop shortcut or `START_CHATG_PET.cmd` can repair or
+session at logon. The Desktop shortcut or `START_CHATPET.cmd` can repair or
 restart it. The volume encoder uses standard USB media keys and continues to
 control Windows volume without the bridge.
 
@@ -102,7 +102,7 @@ vendored build libraries, Windows bridge, tests, installer, and reproducible
 build configuration. Build a new factory image with `BUILD_FIRMWARE.cmd` or:
 
 ```powershell
-pio run -e chatg_pet_muse
+pio run -e chatpet
 ```
 
 The first hybrid Arduino + ESP-IDF build is large and can take a long time on

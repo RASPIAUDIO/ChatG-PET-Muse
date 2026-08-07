@@ -9,9 +9,9 @@ Double-click `BUILD_FIRMWARE.cmd`. The script:
 
 1. uses an installed PlatformIO command if available;
 2. otherwise creates `.venv-build` and installs PlatformIO Core 6.1.19;
-3. builds the `chatg_pet_muse` environment;
-4. copies the combined image to `firmware/chatg-pet-muse.factory.bin`;
-5. updates `firmware/chatg-pet-muse.factory.sha256`.
+3. builds the `chatpet` environment;
+4. copies the combined image to `firmware/chatpet.factory.bin`;
+5. updates `firmware/chatpet.factory.sha256`.
 
 The first build downloads the toolchain and compiles a hybrid Arduino +
 ESP-IDF application. It can take from 30 minutes to several hours depending on
@@ -21,13 +21,13 @@ are normally faster.
 ## PlatformIO command
 
 ```powershell
-pio run -e chatg_pet_muse
+pio run -e chatpet
 ```
 
 The main outputs are:
 
-- `.pio/build/chatg_pet_muse/firmware.bin`: application-only image;
-- `.pio/build/chatg_pet_muse/firmware.factory.bin`: bootloader, partition table,
+- `.pio/build/chatpet/firmware.bin`: application-only image;
+- `.pio/build/chatpet/firmware.factory.bin`: bootloader, partition table,
   OTA boot application, and main application combined at their flash offsets.
 
 Use the factory image with `FLASH_FIRMWARE.cmd`, because the script writes at
@@ -43,7 +43,7 @@ address `0x0`.
 - ESP32-S3, 8 MB flash, 8 MB OPI PSRAM.
 
 `platformio.ini`, `dependencies.lock`, `sdkconfig.defaults`, and
-`sdkconfig.chatg_pet_muse` are committed so another machine can reproduce the
+`sdkconfig.chatpet` are committed so another machine can reproduce the
 same profile. The platform and Arduino framework downloads are pinned to exact
 release URLs.
 
@@ -52,7 +52,7 @@ release URLs.
 The firmware is derived from the full Muse Radio application and uses the
 hybrid Arduino + ESP-IDF build. ESP-IDF currently reports `Minimal build: OFF`.
 The main sketch still includes historical network, WebServer, radio, Spotify,
-and AirPlay headers even though the ChatG-PET runtime flags disable those
+and AirPlay headers even though the ChatPET runtime flags disable those
 features. Dependency discovery therefore scans dozens of libraries and a clean
 build compiles roughly 1,500 translation units.
 
@@ -66,14 +66,14 @@ prebuilt image and do not compile anything.
 2. Increase parallel jobs only when the machine has enough RAM, for example:
 
    ```powershell
-   pio run -e chatg_pet_muse -j 8
+   pio run -e chatpet -j 8
    ```
 
 3. On a trusted development machine, consider a narrow Microsoft Defender
    exclusion for this repository and the user's `.platformio` package/cache
    directory. Do not exclude the complete drive.
 4. Build on a fast local SSD and avoid a synchronized or network directory.
-5. For a future optimization, move the ChatG-PET USB path to a dedicated
+5. For a future optimization, move the ChatPET USB path to a dedicated
    minimal application, filter all radio/network sources from CMake, and define
    the smallest explicit ESP-IDF component set. Validate USB display, UAC input
    and output, HID, and microphone stereo after that refactor.
@@ -86,7 +86,7 @@ build refactor should be a separate change, not mixed into a firmware release.
 Enter BOOT/RESET mode and run, for example:
 
 ```powershell
-python -m esptool --chip esp32s3 --port COM19 --baud 921600 --before no-reset --after hard-reset write-flash 0x0 firmware/chatg-pet-muse.factory.bin
+python -m esptool --chip esp32s3 --port COM19 --baud 921600 --before no-reset --after hard-reset write-flash 0x0 firmware/chatpet.factory.bin
 ```
 
 `FLASH_FIRMWARE.cmd` is preferred because it detects the bootloader port and

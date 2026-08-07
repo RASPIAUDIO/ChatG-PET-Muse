@@ -7,8 +7,8 @@ $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "common.ps1")
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
-$firmwarePath = Join-Path $repoRoot "firmware\chatg-pet-muse.factory.bin"
-$checksumPath = Join-Path $repoRoot "firmware\chatg-pet-muse.factory.sha256"
+$firmwarePath = Join-Path $repoRoot "firmware\chatpet.factory.bin"
+$checksumPath = Join-Path $repoRoot "firmware\chatpet.factory.sha256"
 $venvRoot = Join-Path $repoRoot ".venv-flash"
 $venvPython = Join-Path $venvRoot "Scripts\python.exe"
 
@@ -70,7 +70,7 @@ No Muse bootloader COM port was found.
         ) -FailureMessage "esptool could not be installed."
     }
 
-    Write-Step "Flashing ChatG-PET Muse"
+    Write-Step "Flashing ChatPET"
     $env:PYTHONIOENCODING = "utf-8"
     $env:PYTHONUTF8 = "1"
     Invoke-NativeCommand -FilePath $venvPython -Arguments @(

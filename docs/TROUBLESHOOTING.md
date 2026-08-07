@@ -17,7 +17,7 @@ signature. Do not enable Windows test-signing mode for this release.
 ## The pet does not move
 
 - open Codex Desktop and choose **Wake Pet**;
-- run `START_CHATG_PET.cmd`;
+- run `START_CHATPET.cmd`;
 - inspect `tools/codex_muse_bridge/bridge-status.json`;
 - inspect `tools/codex_muse_bridge/bridge-error.log`;
 - keep only one bridge instance running.
@@ -72,7 +72,7 @@ must come from the physical button edge.
 
 ## Buttons do nothing
 
-- run `START_CHATG_PET.cmd` and keep Codex Desktop open;
+- run `START_CHATPET.cmd` and keep Codex Desktop open;
 - verify `DIAGNOSTIC.cmd` identifies Muse Radio HID controls;
 - use the dry-run preview to verify private F13-F20 reception:
 
@@ -85,7 +85,7 @@ bridge is closed.
 
 ## Deezer does not pause for dictation or Live
 
-- run `START_CHATG_PET.cmd` once after updating so the existing bridge
+- run `START_CHATPET.cmd` once after updating so the existing bridge
   environment installs the WinRT media dependencies;
 - run `DIAGNOSTIC.cmd` and check that Windows media pause/resume support is
   installed;

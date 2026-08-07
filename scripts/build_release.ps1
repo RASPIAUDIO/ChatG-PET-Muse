@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $buildVenv = Join-Path $repoRoot ".venv-build"
 $buildPython = Join-Path $buildVenv "Scripts\python.exe"
-$environment = "chatg_pet_muse"
+$environment = "chatpet"
 
 try {
     Write-Step "Preparing PlatformIO"
@@ -69,12 +69,12 @@ try {
         throw "PlatformIO did not generate firmware.factory.bin."
     }
     $releaseDirectory = Join-Path $repoRoot "firmware"
-    $releaseFirmware = Join-Path $releaseDirectory "chatg-pet-muse.factory.bin"
-    $checksumFile = Join-Path $releaseDirectory "chatg-pet-muse.factory.sha256"
+    $releaseFirmware = Join-Path $releaseDirectory "chatpet.factory.bin"
+    $checksumFile = Join-Path $releaseDirectory "chatpet.factory.sha256"
     New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
     Copy-Item -Force $builtFirmware $releaseFirmware
     $hash = (Get-FileHash -Algorithm SHA256 $releaseFirmware).Hash.ToUpperInvariant()
-    Set-Content -Encoding ASCII -Path $checksumFile -Value "$hash  chatg-pet-muse.factory.bin"
+    Set-Content -Encoding ASCII -Path $checksumFile -Value "$hash  chatpet.factory.bin"
 
     Write-Ok "Factory firmware: $releaseFirmware"
     Write-Ok "SHA-256: $hash"

@@ -6,7 +6,7 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 $failures = 0
 $bridgeRoot = Join-Path $repoRoot "tools\codex_muse_bridge"
 $bridgeStatusPath = Join-Path $bridgeRoot "bridge-status.json"
-$bridgeTaskName = "ChatG-PET Muse Bridge"
+$bridgeTaskName = "ChatPET Bridge"
 
 function Read-BridgeStatus {
     if (-not (Test-Path -LiteralPath $bridgeStatusPath)) { return $null }
@@ -99,7 +99,7 @@ function Report-Check {
 }
 
 try {
-    Write-Host "ChatG-PET Muse diagnostic" -ForegroundColor Cyan
+    Write-Host "ChatPET diagnostic" -ForegroundColor Cyan
     Write-Host "Windows: $([Environment]::OSVersion.VersionString)"
     $devices = @(Get-PnpDevicesSafe)
     $deviceText = @($devices | ForEach-Object { Get-DeviceText $_ })
@@ -145,28 +145,28 @@ try {
         ))
     Report-Check $mediaDependenciesReady `
         "Windows media pause/resume support is installed." `
-        "Windows media support is missing. Run START_CHATG_PET.cmd once to install it."
+        "Windows media support is missing. Run START_CHATPET.cmd once to install it."
 
-    $bridgeTask = Get-ScheduledTask -TaskName $bridgeTaskName -ErrorAction SilentlyContinue
+    $bridgeTask = Get-ScheduledTask -TaskPath "\" -TaskName $bridgeTaskName -ErrorAction SilentlyContinue
     $interactiveTask = $bridgeTask -and
         [string]$bridgeTask.Principal.LogonType -eq "Interactive"
     Report-Check $interactiveTask `
-        "ChatG-PET bridge autostart uses the interactive logon session." `
-        "ChatG-PET bridge autostart is missing or is not interactive. Run START_CHATG_PET.cmd."
+        "ChatPET bridge autostart uses the interactive logon session." `
+        "ChatPET bridge autostart is missing or is not interactive. Run START_CHATPET.cmd."
 
     $bridgeStatus = Read-BridgeStatus
     $freshStatus = Test-BridgeStatusFresh $bridgeStatus
     $statusPid = [int](Get-BridgeProperty $bridgeStatus "pid" 0)
     Report-Check $freshStatus `
-        "ChatG-PET bridge heartbeat is fresh." `
-        "ChatG-PET bridge heartbeat is missing or stale. Run START_CHATG_PET.cmd."
+        "ChatPET bridge heartbeat is fresh." `
+        "ChatPET bridge heartbeat is missing or stale. Run START_CHATPET.cmd."
 
     $nativeStatusContract = $freshStatus -and
         [int](Get-BridgeProperty $bridgeStatus "schema_version" 0) -eq 2 -and
         [string](Get-BridgeProperty $bridgeStatus "display_mode" "") -eq "native"
     Report-Check $nativeStatusContract `
-        "ChatG-PET bridge publishes the native display status contract." `
-        "ChatG-PET bridge is not running in native display mode. Run START_CHATG_PET.cmd."
+        "ChatPET bridge publishes the native display status contract." `
+        "ChatPET bridge is not running in native display mode. Run START_CHATPET.cmd."
 
     $bridgeProcess = $null
     if ($freshStatus -and $statusPid -gt 0) {
@@ -180,8 +180,8 @@ try {
         $bridgeProcess.CommandLine -and
         $bridgeProcess.CommandLine -like "*codex_muse.py*"
     Report-Check $sameInteractiveProcess `
-        "ChatG-PET bridge process matches its interactive heartbeat (PID $statusPid)." `
-        "ChatG-PET bridge heartbeat does not match a live bridge process. Run START_CHATG_PET.cmd."
+        "ChatPET bridge process matches its interactive heartbeat (PID $statusPid)." `
+        "ChatPET bridge heartbeat does not match a live bridge process. Run START_CHATPET.cmd."
 
     if ($displayPresent) {
         $displayMode = [string](Get-BridgeProperty $bridgeStatus "display_mode" "")
@@ -230,7 +230,7 @@ try {
             }
             else {
                 Report-Check $false "" `
-                    "The native Codex pet is still relocating or is not fully contained by the Muse monitor. Run START_CHATG_PET.cmd."
+                    "The native Codex pet is still relocating or is not fully contained by the Muse monitor. Run START_CHATPET.cmd."
             }
         }
         else {
@@ -240,7 +240,7 @@ try {
                 [int](Get-BridgeProperty $bridgeStatus "frame_count" 0) -gt 0 -and
                 $museMonitor
             Report-Check $legacyRendering `
-                "ChatG-PET rendered legacy frames on the non-primary 320x240 Muse monitor." `
+                "ChatPET rendered legacy frames on the non-primary 320x240 Muse monitor." `
                 "The selected legacy display mode has not rendered a mapped frame on the Muse monitor."
         }
     }
@@ -249,8 +249,8 @@ try {
             [string](Get-BridgeProperty $bridgeStatus "state" "") -eq "waiting" -and
             [string](Get-BridgeProperty $bridgeStatus "waiting_reason" "") -eq "muse_missing"
         Report-Check $waitingCleanly `
-            "ChatG-PET bridge is waiting for the disconnected Muse display." `
-            "ChatG-PET bridge is not ready to attach when the Muse display reconnects." -Optional
+            "ChatPET bridge is waiting for the disconnected Muse display." `
+            "ChatPET bridge is not ready to attach when the Muse display reconnects." -Optional
     }
 
     $codexInstalled = $false

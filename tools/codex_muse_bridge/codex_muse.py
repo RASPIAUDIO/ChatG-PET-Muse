@@ -662,6 +662,8 @@ def bridge_mutex_name(script_path: Path, session_id: int | None) -> str:
     normalized_path = os.path.normcase(str(script_path.expanduser().resolve()))
     path_hash = hashlib.sha256(normalized_path.encode("utf-8")).hexdigest()[:16]
     session_part = "unknown" if session_id is None else str(session_id)
+    # Keep the original namespace as a stable cross-version lock. Renaming it
+    # would allow an older bridge and ChatPET to control the same screen.
     return f"Local\\ChatGPETMuse-{session_part}-{path_hash}"
 
 
@@ -693,7 +695,7 @@ class BridgeInstanceMutex:
         if ctypes.get_last_error() == self.ERROR_ALREADY_EXISTS:
             close_handle(handle)
             raise RuntimeError(
-                "ChatG-PET bridge is already running from this checkout "
+                "ChatPET bridge is already running from this checkout "
                 f"in Windows session {self.session_id}"
             )
         self.handle = int(handle)
@@ -3149,7 +3151,7 @@ class NativeMuseRuntime:
         self.last_status_write_at = 0.0
         self.root = root or tk.Tk()
         self.root.withdraw()
-        self.root.title("ChatG-PET Muse Background")
+        self.root.title("ChatPET Background")
         self.root.configure(background=MUSE_NATIVE_BACKGROUND)
         self.root.resizable(False, False)
         self.root.minsize(MUSE_DISPLAY_WIDTH, MUSE_DISPLAY_HEIGHT)

@@ -13,9 +13,9 @@ Muse display. It does not capture, reconstruct, or render a second pet.
 
 The installer creates the Python environment, installs Pillow and the Windows
 media-session projections, and registers
-the per-user **ChatG-PET Muse Bridge** scheduled task. The task starts at logon
+the per-user **ChatPET Bridge** scheduled task. The task starts at logon
 with the interactive Windows token; a bridge launched over SSH or as a service
-cannot draw on the signed-in desktop. `START_CHATG_PET.cmd` remains available
+cannot draw on the signed-in desktop. `START_CHATPET.cmd` remains available
 to repair the task registration and force a restart.
 
 The bridge automatically selects a secondary 320x240 monitor and publishes a
