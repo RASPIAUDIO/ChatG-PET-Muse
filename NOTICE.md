@@ -1,6 +1,6 @@
 # Attribution
 
-ChatG-PET Muse is derived from Muse Radio work published in
+ChatPET is derived from Muse Radio work published in
 [RASPIAUDIO/MuseRadio-DEMO](https://github.com/RASPIAUDIO/MuseRadio-DEMO) and
 uses the hardware conventions from
 [RASPIAUDIO/Muse_library](https://github.com/RASPIAUDIO/Muse_library).

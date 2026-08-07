@@ -20,7 +20,7 @@ Muse button from acting in an unrelated application. The bridge receives the
 private signal, focuses Codex Desktop, and then emits the real shortcut.
 
 Volume rotation uses standard USB consumer media keys and works without the
-bridge. Every Codex-specific action requires `START_CHATG_PET.cmd` to be
+bridge. Every Codex-specific action requires `START_CHATPET.cmd` to be
 running.
 
 ## Push-to-talk behavior
@@ -28,11 +28,22 @@ running.
 PTT depends on both physical edges:
 
 1. press: the firmware holds `F13` and the bridge holds `Ctrl+Shift+D`;
-2. speech: the USB microphone streams two real stereo channels;
-3. release: both keys are released, so Codex stops and submits dictation.
+2. the bridge pauses the safe, identifiable Windows media session that was
+   playing (for example Deezer);
+3. speech: the USB microphone streams two real stereo channels;
+4. release: both keys are released, so Codex stops and submits dictation;
+5. the bridge resumes only the exact session it paused, provided it is still
+   paused and no Live voice conversation remains active.
 
 The Volume encoder press is not a toggle. Keep it held for the complete spoken
 phrase and release it at the end.
+
+Button 4 uses the same media lifecycle for Live voice: audio stays paused for
+the complete confirmed Live session. Dictation and Live can overlap without an
+early resume. The bridge uses the Windows media-session API, never a blind
+Play/Pause key, so media that was already paused is not accidentally started.
+If several non-Codex browser sessions are playing and Deezer cannot be
+identified uniquely, media control is skipped for safety.
 
 ## Hardware mapping
 

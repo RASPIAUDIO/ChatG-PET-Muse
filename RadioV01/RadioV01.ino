@@ -33,6 +33,7 @@
 #include "SpotifyConnect.h"
 #include "AirPlayService.h"
 #include "UsbAudioService.h"
+#include "MuseVolumeCurve.h"
 #include "UsbDisplayService.h"
 #include "DebugLog.h"
 #include "AudioModeController.h"
@@ -1037,6 +1038,8 @@ static String airPlayTrackArtist;
 static String airPlayTrackAlbum;
 static volatile bool usbAudioPlaybackActive = false;
 static volatile bool usbAudioVolumeUpdateFromHost = false;
+static volatile int16_t usbAudioVolumeDbQ8 = muse_volume::kMaxDbQ8;
+static volatile bool usbAudioHostMuted = false;
 static volatile bool usbDisplayPlaybackActive = false;
 static volatile uint8_t localUiDisplayOverrideMask = 0;
 static bool littleFsMounted = false;
@@ -1245,51 +1248,44 @@ static void wakeTftBacklight()
 //
 ////////////////////////////////////////////////////////////////////////
 
-void ES8388vol_Set(uint8_t volx)
+void ES8388volDb_Set(int16_t volumeDbQ8, bool muted)
 {
   if (codecMutex) xSemaphoreTakeRecursive(codecMutex, portMAX_DELAY);
-  if (volx > maxVol) volx = maxVol;
-  const bool muted = (volx == 0);
-  const uint8_t codecVol = muted
-      ? 0
-      : (uint8_t)(((uint16_t)volx * 0x21U + (maxVol / 2U)) / maxVol);
+  constexpr uint8_t output0Db = 30;
+  const uint8_t dacAttenuation =
+      muse_volume::dbQ8ToDacAttenuation(volumeDbQ8);
 
-  // OUT1/OUT2 alone has a coarse low end. Blend in DAC attenuation over the
-  // first six steps so the encoder starts quietly without reducing full scale.
-  constexpr uint8_t lowVolumeSteps = 6;
-  constexpr uint8_t lowVolumeMaxDacAttenuation = 48; // 24 dB, 0.5 dB/register.
-  uint8_t dacAttenuation = 0;
-  if (!muted && volx < lowVolumeSteps) {
-    dacAttenuation = (uint8_t)(((uint16_t)(lowVolumeSteps - volx) *
-                                lowVolumeMaxDacAttenuation +
-                                (lowVolumeSteps / 2U)) /
-                               lowVolumeSteps);
-  }
-
-  ES8388_Write_Reg(25, muted ? 0x04 : 0x00);
+  // Mute while changing gain to avoid exposing an intermediate loud setting.
+  ES8388_Write_Reg(25, 0x04);
   audio.setVolume(maxVol);
   if (jackON == true)
   {
     // LOUT2/ROUT2
     ES8388_Write_Reg(46, 0);
     ES8388_Write_Reg(47, 0);
-    ES8388_Write_Reg(48, codecVol);
-    ES8388_Write_Reg(49, codecVol);
+    ES8388_Write_Reg(48, output0Db);
+    ES8388_Write_Reg(49, output0Db);
   }
   else
   {
     // ROUT1/LOUT1
     ES8388_Write_Reg(48, 0);
     ES8388_Write_Reg(49, 0);
-    ES8388_Write_Reg(46, codecVol);
-    ES8388_Write_Reg(47, codecVol);
+    ES8388_Write_Reg(46, output0Db);
+    ES8388_Write_Reg(47, output0Db);
   }
-  // RDAC/LDAC (digital)
+  // RDAC/LDAC attenuation: 0.5 dB/register, rounded by the constexpr helper.
   ES8388_Write_Reg(26, dacAttenuation);
   ES8388_Write_Reg(27, dacAttenuation);
   ES8388_Write_Reg(25, muted ? 0x04 : 0x00);
 
   if (codecMutex) xSemaphoreGiveRecursive(codecMutex);
+}
+
+void ES8388vol_Set(uint8_t volx)
+{
+  if (volx > maxVol) volx = maxVol;
+  ES8388volDb_Set(muse_volume::localLevelToDbQ8(volx, maxVol), volx == 0);
 }
 //////////////////////////////////////////////////////////////////////////
 // Print the header for a display screen
@@ -2256,19 +2252,43 @@ static void waitCaptivePortalStartup(uint32_t timeoutMs)
 ////////////////////////////////////////////////////////////////////////////////////////
 void refreshVolume(void)
 {
-  // audio.setVolume(vol, 0);
+  bool useUsbHostGain = false;
+#if ENABLE_USB_AUDIO
+#if ENABLE_CODEX_MUSE
+  // ChatPET is a USB endpoint even before the first PCM packet arrives.
+  useUsbHostGain = true;
+#else
+  useUsbHostGain = audioModeAllows(AudioMode::UsbAudio) &&
+                   usbAudioVolumeUpdateFromHost;
+#endif
+#endif
+
+  const bool codecMuted = useUsbHostGain
+                              ? muse_volume::codecShouldMute(
+                                    usbAudioHostMuted, usbAudioVolumeDbQ8)
+                              : (muteON || vol == 0);
   if (gpio_get_level(JACK_DETECT) == 1)
   {
-    if (vol == 0) gpio_set_level(PA, 0);
+    if (codecMuted) gpio_set_level(PA, 0);
     else gpio_set_level(PA, 1);
   }
-  ES8388vol_Set(vol);
+  if (useUsbHostGain) {
+    ES8388volDb_Set(usbAudioVolumeDbQ8, codecMuted);
+  } else {
+    ES8388vol_Set(vol);
+  }
 #if ENABLE_USB_AUDIO
+#if !ENABLE_CODEX_MUSE
   if (audioModeAllows(AudioMode::UsbAudio) && !usbAudioVolumeUpdateFromHost)
   {
-    usbAudioSetLocalVolume((uint8_t)vol, (uint8_t)maxVol);
-    usbAudioSetLocalMute(muteON || vol == 0);
+    const int16_t localVolumeDbQ8 =
+        muse_volume::localLevelToDbQ8((uint8_t)vol, (uint8_t)maxVol);
+    usbAudioVolumeDbQ8 = localVolumeDbQ8;
+    usbAudioHostMuted = muteON || vol == 0;
+    usbAudioSetLocalVolumeDbQ8(localVolumeDbQ8);
+    usbAudioSetLocalMute(usbAudioHostMuted);
   }
+#endif
 #endif
   if (audioModeAllows(AudioMode::Spotify))
   {
@@ -2980,7 +3000,7 @@ static void refreshAudioModeUi(const char* status = nullptr)
   }
 }
 
-static void handleUsbAudioEvent(UsbAudioEvent event, uint32_t value, const char* text)
+static void handleUsbAudioEvent(UsbAudioEvent event, int32_t value, const char* text)
 {
   switch (event)
   {
@@ -3005,66 +3025,66 @@ static void handleUsbAudioEvent(UsbAudioEvent event, uint32_t value, const char*
       break;
     case UsbAudioEvent::Volume:
     {
-      if (!audioModeAllows(AudioMode::UsbAudio)) break;
-      int newVol = (int)((value * maxVol + 50UL) / 100UL);
-      if (newVol < 0) newVol = 0;
-      if (newVol > maxVol) newVol = maxVol;
-      if (newVol != vol || (newVol > 0 && muteON) || (newVol == 0 && !muteON))
-      {
-        usbAudioVolumeUpdateFromHost = true;
-        if (newVol == 0 && !muteON) {
-          Pvol = vol;
-          muteON = true;
-        } else if (newVol > 0 && muteON) {
-          muteON = false;
-        }
-        vol = newVol;
-        V = vol * pos360 / maxVol;
-        PV = V;
 #if !ENABLE_CODEX_MUSE
-        volEncoder.setCount(V);
+      if (!audioModeAllows(AudioMode::UsbAudio)) break;
 #endif
-        refreshVolume();
-        usbAudioVolumeUpdateFromHost = false;
-        scheduleVolumeSave();
-        toDisplay = 3;
+      const int16_t newVolumeDbQ8 = muse_volume::normalizeDbQ8(value);
+      const bool volumeIsSilence =
+          muse_volume::isSilenceDbQ8(newVolumeDbQ8);
+      const int newVol = muse_volume::dbQ8ToLocalLevel(newVolumeDbQ8, maxVol);
+      usbAudioVolumeUpdateFromHost = true;
+      usbAudioVolumeDbQ8 = newVolumeDbQ8;
+
+      // UAC volume and mute are independent controls. Preserve mute while
+      // remembering the new audible level for the UI and the next unmute.
+      if (!volumeIsSilence) Pvol = newVol;
+      if (usbAudioHostMuted || volumeIsSilence) {
+        vol = 0;
+        muteON = true;
+      } else {
+        vol = newVol;
+        muteON = false;
       }
+      V = vol * pos360 / maxVol;
+      PV = V;
+#if !ENABLE_CODEX_MUSE
+      volEncoder.setCount(V);
+#endif
+      refreshVolume();
+      usbAudioVolumeUpdateFromHost = false;
+      scheduleVolumeSave();
+      toDisplay = (usbAudioHostMuted || volumeIsSilence) ? 1 : 3;
       break;
     }
     case UsbAudioEvent::Mute:
+    {
+#if !ENABLE_CODEX_MUSE
       if (!audioModeAllows(AudioMode::UsbAudio)) break;
-      if (value && !muteON)
-      {
-        usbAudioVolumeUpdateFromHost = true;
-        Pvol = vol;
+#endif
+      usbAudioVolumeUpdateFromHost = true;
+      usbAudioHostMuted = value != 0;
+      Pvol = muse_volume::dbQ8ToLocalLevel(usbAudioVolumeDbQ8, maxVol);
+      const bool volumeIsSilence =
+          muse_volume::isSilenceDbQ8(usbAudioVolumeDbQ8);
+      if (usbAudioHostMuted || volumeIsSilence) {
         vol = 0;
         muteON = true;
         V = 0;
-        PV = V;
-#if !ENABLE_CODEX_MUSE
-        volEncoder.setCount(V);
-#endif
-        refreshVolume();
-        usbAudioVolumeUpdateFromHost = false;
-        scheduleVolumeSave();
-        toDisplay = 1;
-      }
-      else if (!value && muteON)
-      {
-        usbAudioVolumeUpdateFromHost = true;
+      } else {
         vol = Pvol;
         muteON = false;
         V = vol * pos360 / maxVol;
-        PV = V;
-#if !ENABLE_CODEX_MUSE
-        volEncoder.setCount(V);
-#endif
-        refreshVolume();
-        usbAudioVolumeUpdateFromHost = false;
-        scheduleVolumeSave();
-        toDisplay = 2;
       }
+      PV = V;
+#if !ENABLE_CODEX_MUSE
+      volEncoder.setCount(V);
+#endif
+      refreshVolume();
+      usbAudioVolumeUpdateFromHost = false;
+      scheduleVolumeSave();
+      toDisplay = (usbAudioHostMuted || volumeIsSilence) ? 1 : 2;
       break;
+    }
     default:
       break;
   }
@@ -4246,7 +4266,10 @@ constexpr uint8_t CODEX_KEY_F17 = 0x6C;
 constexpr uint8_t CODEX_KEY_F18 = 0x6D;
 constexpr uint8_t CODEX_KEY_F19 = 0x6E;
 constexpr uint8_t CODEX_KEY_F20 = 0x6F;
-constexpr uint8_t CODEX_STARTUP_VOLUME = 8;
+constexpr uint8_t CODEX_STARTUP_VOLUME = 12;
+constexpr int16_t CODEX_STARTUP_VOLUME_DB_Q8 =
+    muse_volume::localLevelToDbQ8(CODEX_STARTUP_VOLUME, maxVol);
+static_assert(CODEX_STARTUP_VOLUME_DB_Q8 == -101 * 128); // -50.5 dB
 constexpr uint32_t CODEX_DEBOUNCE_MS = 35;
 constexpr uint32_t CODEX_PTT_RETRY_MS = 20;
 constexpr uint8_t CODEX_BUTTON_NONE = 0;
@@ -4268,13 +4291,18 @@ uint32_t codexMusePttRetryAtMs = 0;
 
 void codexMuseDrawStatus(const char* action, bool success = true)
 {
-  if (usbDisplayPlaybackActive || usbDisplayActive()) return;
+  // A hardware action must also wake a sleeping backlight so the cached USB
+  // framebuffer becomes visible immediately.
   wakeTftBacklight();
+  // Once Windows has supplied a valid framebuffer, it owns the TFT until
+  // reboot. A hardware action must never replace an unchanged pet/orb frame:
+  // Windows is allowed to stop resending it after USB display traffic idles.
+  if (usbDisplayPlaybackActive || usbDisplayActive() || usbDisplayHasCachedFrame()) return;
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
   tft.setTextDatum(TC_DATUM);
   tft.setTextColor(TFT_SKYBLUE, TFT_BLACK);
-  tft.drawString("CODEX MUSE", 160, 34, 4);
+  tft.drawString("CHATPET", 160, 34, 4);
   tft.setTextColor(TFT_WHITE, TFT_BLACK);
   tft.drawString("USB display + audio + mic", 160, 88, 2);
   tft.setTextColor(success ? TFT_GREEN : TFT_ORANGE, TFT_BLACK);
@@ -4404,6 +4432,13 @@ void codexMuseSetup()
     ESP.restart();
   }
   audioModeBegin(0);
+  vol = CODEX_STARTUP_VOLUME;
+  Pvol = CODEX_STARTUP_VOLUME;
+  muteON = false;
+  usbAudioVolumeDbQ8 = CODEX_STARTUP_VOLUME_DB_Q8;
+  usbAudioHostMuted = false;
+  usbAudioSetLocalVolumeDbQ8(CODEX_STARTUP_VOLUME_DB_Q8);
+  usbAudioSetLocalMute(false);
   usbAudioStartUsbDebugOnly();
   debugPrintf("[codex] boot version=%s heap=%u psram=%u\n", version,
               (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getFreePsram());
@@ -4434,15 +4469,10 @@ void codexMuseSetup()
   tft.init();
   codexMuseDrawStatus("Starting USB...");
 
-  vol = CODEX_STARTUP_VOLUME;
-  Pvol = CODEX_STARTUP_VOLUME;
-  muteON = false;
   initAudioHardware();
   usbDisplayBegin(tft, handleUsbDisplayEvent);
   usbAudioBegin(audio, handleUsbAudioEvent);
   usbAudioSetMicNoiseGate(false);
-  usbAudioSetLocalVolume(vol, maxVol);
-  usbAudioSetLocalMute(false);
   codexMuseDrawStatus("Ready");
   debugPrintf("[codex] controls ready: volume encoder, chat encoder, 6 buttons\n");
 }

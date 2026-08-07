@@ -8,13 +8,14 @@ __pycache__/
 
 tools/codex_muse_bridge/.venv/
 tools/codex_muse_bridge/*.log
+tools/codex_muse_bridge/bridge-status.json
 
 # Local display review captures. The selected presentation image lives in
 # docs/images/ and remains versioned.
 /.codex-bubble-review-*/
 /bubble-raised-*/
 
-# Historical Muse Radio artifacts are not part of ChatG-PET.
+# Historical Muse Radio artifacts are not part of ChatPET.
 RadioV01/*.bin
 RadioV01/*.ota
 RadioV01/*.ino.cpp

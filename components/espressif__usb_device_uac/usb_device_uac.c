@@ -52,7 +52,6 @@ enum {
     VOLUME_CTRL_80_DB = 20480,
     VOLUME_CTRL_90_DB = 23040,
     VOLUME_CTRL_100_DB = 25600,
-    VOLUME_CTRL_SILENCE = 0x8000,
 };
 
 // Resolution per format
@@ -96,12 +95,22 @@ static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
 #define UAC_ENTER_CRITICAL()    portENTER_CRITICAL(&s_mux)
 #define UAC_EXIT_CRITICAL()     portEXIT_CRITICAL(&s_mux)
 
-static int16_t volume_percent_to_uac_db(uint32_t volume)
+static int16_t normalize_speaker_volume_db_q8(int16_t volume_db_q8)
 {
-    if (volume > 100) {
-        volume = 100;
+    if (volume_db_q8 == UAC_VOLUME_SILENCE_DB_Q8) {
+        return UAC_VOLUME_SILENCE_DB_Q8;
     }
-    return (int16_t)(((int32_t)volume - 100) * 128);
+    if (volume_db_q8 < UAC_SPEAKER_VOLUME_MIN_DB_Q8) {
+        volume_db_q8 = UAC_SPEAKER_VOLUME_MIN_DB_Q8;
+    }
+    if (volume_db_q8 > UAC_SPEAKER_VOLUME_MAX_DB_Q8) {
+        volume_db_q8 = UAC_SPEAKER_VOLUME_MAX_DB_Q8;
+    }
+
+    const int32_t attenuation_steps =
+        (-(int32_t)volume_db_q8 + (UAC_SPEAKER_VOLUME_RES_DB_Q8 / 2)) /
+        UAC_SPEAKER_VOLUME_RES_DB_Q8;
+    return (int16_t)(-attenuation_steps * UAC_SPEAKER_VOLUME_RES_DB_Q8);
 }
 
 static void update_mic_gains(void);
@@ -283,14 +292,15 @@ static bool tud_audio_feature_unit_get_request(uint8_t rhport, audio_control_req
         return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &mute1, sizeof(mute1));
     } else if (request->bControlSelector == AUDIO_FU_CTRL_VOLUME) {
         if (request->bRequest == AUDIO_CS_REQ_RANGE) {
-            const int16_t min_volume = is_speaker ? -VOLUME_CTRL_50_DB : -VOLUME_CTRL_60_DB;
-            const int16_t max_volume = is_speaker ? VOLUME_CTRL_0_DB : VOLUME_CTRL_30_DB;
+            const int16_t min_volume = is_speaker ? UAC_SPEAKER_VOLUME_MIN_DB_Q8 : -VOLUME_CTRL_60_DB;
+            const int16_t max_volume = is_speaker ? UAC_SPEAKER_VOLUME_MAX_DB_Q8 : VOLUME_CTRL_30_DB;
+            const uint16_t resolution = is_speaker ? UAC_SPEAKER_VOLUME_RES_DB_Q8 : 256;
             audio_control_range_2_n_t(1) range_vol = {
                 .wNumSubRanges = tu_htole16(1),
-                .subrange[0] = { .bMin = tu_htole16(min_volume), tu_htole16(max_volume), tu_htole16(256) }
+                .subrange[0] = { .bMin = tu_htole16(min_volume), tu_htole16(max_volume), tu_htole16(resolution) }
             };
-            TU_LOG1("Get channel %u volume range (%d, %d, %u) dB\r\n", request->bChannelNumber,
-                    range_vol.subrange[0].bMin / 256, range_vol.subrange[0].bMax / 256, range_vol.subrange[0].bRes / 256);
+            TU_LOG1("Get channel %u volume range (%d, %d, %u) Q8.8 dB\r\n", request->bChannelNumber,
+                    min_volume, max_volume, resolution);
             return tud_audio_buffer_and_schedule_control_xfer(rhport, (tusb_control_request_t const *)request, &range_vol, sizeof(range_vol));
         } else if (request->bRequest == AUDIO_CS_REQ_CUR) {
             audio_control_cur_2_t cur_vol = {
@@ -338,10 +348,14 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
     } else if (request->bControlSelector == AUDIO_FU_CTRL_VOLUME) {
         TU_VERIFY(request->wLength == sizeof(audio_control_cur_2_t));
         int16_t requested_volume = ((audio_control_cur_2_t const *)buf)->bCur;
-        const int16_t min_volume = is_speaker ? -VOLUME_CTRL_50_DB : -VOLUME_CTRL_60_DB;
-        const int16_t max_volume = is_speaker ? VOLUME_CTRL_0_DB : VOLUME_CTRL_30_DB;
-        if (requested_volume < min_volume) requested_volume = min_volume;
-        if (requested_volume > max_volume) requested_volume = max_volume;
+        const int16_t min_volume = is_speaker ? UAC_SPEAKER_VOLUME_MIN_DB_Q8 : -VOLUME_CTRL_60_DB;
+        const int16_t max_volume = is_speaker ? UAC_SPEAKER_VOLUME_MAX_DB_Q8 : VOLUME_CTRL_30_DB;
+        if (is_speaker) {
+            requested_volume = normalize_speaker_volume_db_q8(requested_volume);
+        } else {
+            if (requested_volume < min_volume) requested_volume = min_volume;
+            if (requested_volume > max_volume) requested_volume = max_volume;
+        }
         volume_values[request->bChannelNumber] = requested_volume;
         const int volume_db = requested_volume / 256;
         if (is_microphone) update_mic_gains();
@@ -351,12 +365,8 @@ static bool tud_audio_feature_unit_set_request(uint8_t rhport, audio_control_req
             for (uint8_t channel = 1; channel <= SPEAK_CHANNEL_NUM; channel++) {
                 volume_values[channel] = requested_volume;
             }
-            const int32_t range = max_volume - min_volume;
-            const int volume_percent = (int)(((int32_t)(requested_volume - min_volume) * 100 +
-                                              (range / 2)) /
-                                             range);
             if (s_uac_device->user_cfg.set_volume_cb) {
-                s_uac_device->user_cfg.set_volume_cb(volume_percent, s_uac_device->user_cfg.cb_ctx);
+                s_uac_device->user_cfg.set_volume_cb(requested_volume, s_uac_device->user_cfg.cb_ctx);
             }
         }
         return true;
@@ -637,6 +647,12 @@ esp_err_t uac_device_init(uac_device_config_t *config)
     s_uac_device->user_cfg.cb_ctx = config->cb_ctx;
     s_uac_device->user_cfg.set_mute_cb = config->set_mute_cb;
     s_uac_device->user_cfg.set_volume_cb = config->set_volume_cb;
+    const int16_t initial_speaker_volume =
+        normalize_speaker_volume_db_q8(config->initial_speaker_volume_db_q8);
+    for (uint8_t channel = 0; channel <= SPEAK_CHANNEL_NUM; channel++) {
+        s_uac_device->spk_volume[channel] = initial_speaker_volume;
+        s_uac_device->spk_mute[channel] = config->initial_speaker_mute ? 1 : 0;
+    }
     s_uac_device->current_sample_rate = DEFAULT_SAMPLE_RATE;
     s_uac_device->mic_buf_write = s_uac_device->mic_buf1;
     s_uac_device->mic_buf_read = s_uac_device->mic_buf2;
@@ -683,17 +699,14 @@ esp_err_t uac_device_init(uac_device_config_t *config)
     return ESP_OK;
 }
 
-esp_err_t uac_device_set_volume_percent(uint32_t volume)
+esp_err_t uac_device_set_volume_db_q8(int16_t volume_db_q8)
 {
     ESP_RETURN_ON_FALSE(s_uac_device != NULL, ESP_ERR_INVALID_STATE, TAG, "uac device not initialized");
-    if (volume > 100) {
-        volume = 100;
-    }
+    volume_db_q8 = normalize_speaker_volume_db_q8(volume_db_q8);
 
-    const int16_t uac_volume = volume_percent_to_uac_db(volume);
     UAC_ENTER_CRITICAL();
     for (uint8_t channel = 0; channel <= SPEAK_CHANNEL_NUM; channel++) {
-        s_uac_device->spk_volume[channel] = uac_volume;
+        s_uac_device->spk_volume[channel] = volume_db_q8;
     }
     UAC_EXIT_CRITICAL();
 

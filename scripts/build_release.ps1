@@ -5,14 +5,34 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $buildVenv = Join-Path $repoRoot ".venv-build"
 $buildPython = Join-Path $buildVenv "Scripts\python.exe"
-$environment = "chatg_pet_muse"
+$environment = "chatpet"
 
 try {
     Write-Step "Preparing PlatformIO"
-    $pio = Get-Command pio.exe -ErrorAction SilentlyContinue
-    if (-not $pio) { $pio = Get-Command platformio.exe -ErrorAction SilentlyContinue }
+    $pioPath = $null
+    $pioCandidates = @()
+    $pioCommand = Get-Command pio.exe -ErrorAction SilentlyContinue
+    if ($pioCommand) { $pioCandidates += $pioCommand.Source }
+    $platformioCommand = Get-Command platformio.exe -ErrorAction SilentlyContinue
+    if ($platformioCommand) { $pioCandidates += $platformioCommand.Source }
+    $userProfile = [Environment]::GetFolderPath("UserProfile")
+    $officialPio = Join-Path $userProfile ".platformio\penv\Scripts\platformio.exe"
+    if (Test-Path -LiteralPath $officialPio) { $pioCandidates += $officialPio }
 
-    if (-not $pio) {
+    foreach ($candidate in ($pioCandidates | Select-Object -Unique)) {
+        try {
+            $version = (& $candidate --version 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -eq 0 -and $version -match "\b6\.1\.19\b") {
+                $pioPath = $candidate
+                break
+            }
+        }
+        catch {
+            continue
+        }
+    }
+
+    if (-not $pioPath) {
         if (-not (Test-Path $buildPython)) {
             $python = Find-PythonLauncher
             if (-not $python) { throw "Python 3.9 or newer is required to install PlatformIO." }
@@ -30,8 +50,8 @@ try {
     Write-Step "Building $environment"
     Push-Location $repoRoot
     try {
-        if ($pio) {
-            Invoke-NativeCommand -FilePath $pio.Source -Arguments @("run", "-e", $environment) `
+        if ($pioPath) {
+            Invoke-NativeCommand -FilePath $pioPath -Arguments @("run", "-e", $environment) `
                 -FailureMessage "PlatformIO build failed."
         }
         else {
@@ -49,12 +69,12 @@ try {
         throw "PlatformIO did not generate firmware.factory.bin."
     }
     $releaseDirectory = Join-Path $repoRoot "firmware"
-    $releaseFirmware = Join-Path $releaseDirectory "chatg-pet-muse.factory.bin"
-    $checksumFile = Join-Path $releaseDirectory "chatg-pet-muse.factory.sha256"
+    $releaseFirmware = Join-Path $releaseDirectory "chatpet.factory.bin"
+    $checksumFile = Join-Path $releaseDirectory "chatpet.factory.sha256"
     New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
     Copy-Item -Force $builtFirmware $releaseFirmware
     $hash = (Get-FileHash -Algorithm SHA256 $releaseFirmware).Hash.ToUpperInvariant()
-    Set-Content -Encoding ASCII -Path $checksumFile -Value "$hash  chatg-pet-muse.factory.bin"
+    Set-Content -Encoding ASCII -Path $checksumFile -Value "$hash  chatpet.factory.bin"
 
     Write-Ok "Factory firmware: $releaseFirmware"
     Write-Ok "SHA-256: $hash"

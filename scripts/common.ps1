@@ -135,12 +135,13 @@ function Initialize-BridgeEnvironment {
         Invoke-PythonCommand -Python $Python -Arguments @("-m", "venv", $venvRoot)
     }
 
-    if (-not (Test-NativeCommand -FilePath $venvPython -Arguments @("-c", "import PIL"))) {
-        Write-Host "Installing the bridge dependency..."
+    $dependencyProbe = "import PIL; import winrt.windows.foundation; import winrt.windows.foundation.collections; import winrt.windows.media.control"
+    if (-not (Test-NativeCommand -FilePath $venvPython -Arguments @("-c", $dependencyProbe))) {
+        Write-Host "Installing the bridge dependencies..."
         Invoke-NativeCommand -FilePath $venvPython -Arguments @(
             "-m", "pip", "install", "--disable-pip-version-check", "-r",
             (Join-Path $bridgeRoot "requirements.txt")
-        ) -FailureMessage "The bridge dependency could not be installed."
+        ) -FailureMessage "The bridge dependencies could not be installed."
     }
     return $venvPython
 }
